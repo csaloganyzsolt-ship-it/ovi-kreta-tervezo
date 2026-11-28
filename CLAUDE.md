@@ -45,3 +45,8 @@ node --check backend/server.js
 npm test
 node scripts/build-nethely.js
 Helyi indítás: npm run start:backend / npm run dev; statikus kiszolgálás: npm run serve.
+
+## 6. UI, CSS és dizájn szabályok
+- **Design system és CSS-változók:** Minden új UI-elemnek illeszkednie kell az OviTervező meglévő arculatához (`frontend/styles.css` CSS-változói, lekerekítések, zöld akcentusok, világos és sötét mód / `admin.html` téma). Tilos stílusozatlan, natív böngésző-alapértelmezett `<fieldset>` kereteket, nyers táblázatokat vagy kilógo inline stílusokat hagyni.
+- **Űrlapelemek (checkbox, radio, toggle):** A globális `input { width: 100% }` szabály miatt **SOHA** ne tegyél be nyers `input[type="checkbox"]` vagy `input[type="radio"]` elemet dedikált osztály és `width: auto` / `display: inline-flex; align-items: center; gap: 8px` nélkül. Többválasztós opciókhoz (pl. csomagválasztó) használj kompakt, vízszintesen tördelődő (`flex-wrap: wrap`) pill/chip vagy egységes soros checkbox-csoportot.
+- **Vizuális minőség:** Új admin- vagy felhasználói felületi elem hozzáadásakor mindig ellenőrizd a meglévő környező komponensek osztályait (`styles.css`), és használd újra a projekt bevált mintáit (kártyák, gombok, badge-ek, rácsok), hogy az új rész megkülönböztethetetlen legyen a meglévő felülettől.
