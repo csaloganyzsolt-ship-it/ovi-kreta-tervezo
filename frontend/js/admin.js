@@ -422,6 +422,9 @@
     return button;
   }
 
+  const COUPON_PRODUCT_LABELS = { daily: 'Napi', weekly: 'Heti keretterv', weekly_detailed: 'Heti komplex', academic_daily: 'Hallgatói napi', academic_weekly: 'Hallgatói heti' };
+  const couponProductsLabel = (codes) => (Array.isArray(codes) && codes.length ? codes.map((code) => COUPON_PRODUCT_LABELS[code] || code).join(', ') : 'Minden csomag');
+
   async function loadCoupons() {
     setText('couponsError', '');
     try {
@@ -430,12 +433,14 @@
         coupon.code,
         `${coupon.discountPercent}%`,
         coupon.maxUses ? `${coupon.uses} / ${coupon.maxUses}` : `${coupon.uses} / korlátlan`,
+        coupon.maxUsesPerUser ? `${coupon.maxUsesPerUser}×` : 'Korlátlan',
+        couponProductsLabel(coupon.allowedProducts),
         formatAmount(coupon.totalDiscount),
         coupon.validUntil ? formatDate(coupon.validUntil) : 'Nincs lejárat',
         coupon.note || '',
         couponSwitch(coupon),
         couponActions(coupon)
-      ]), 8, 'Még nincs kupon.');
+      ]), 10, 'Még nincs kupon.');
       fillTable('redemptionsTable', redemptions.map((row) => [
         formatDate(row.usedAt), row.code, row.email || '–', PLAN_LABELS[row.planMode] || row.planMode || '–',
         formatAmount(row.originalPrice), formatAmount(row.discountAmount), formatAmount(row.finalPrice)
@@ -453,6 +458,8 @@
       code: byId('couponCode').value.trim(),
       discount_percent: byId('couponPercent').value.trim(),
       max_uses: byId('couponMaxUses').value.trim() || null,
+      max_uses_per_user: byId('couponMaxUsesPerUser').value.trim() || null,
+      allowed_products: Array.from(document.querySelectorAll('#couponProducts input[name="allowed_products"]:checked')).map((input) => input.value),
       valid_until: byId('couponValidUntil').value || null,
       note: byId('couponNote').value.trim()
     };

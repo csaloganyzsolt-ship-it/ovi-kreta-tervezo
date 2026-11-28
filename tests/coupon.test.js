@@ -182,9 +182,9 @@ test('the coupon purchase e-mail has no invoice text or attachment, the Stripe o
 
 const plannerHtml = readPage('tervezo.html');
 
-async function loadPlanner(t) {
+async function loadPlanner(t, url = 'http://localhost:8000') {
   const dom = new JSDOM(plannerHtml, {
-    url: 'http://localhost:8000',
+    url,
     runScripts: 'dangerously',
     beforeParse(window) {
       window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -227,6 +227,27 @@ test('the checkout form has a coupon field with an Érvényesítés button above
   assert.equal(document.getElementById('couponApply').type, 'button', 'nem küldi el a fizetési űrlapot');
   assert.equal(document.querySelector('label[for="couponCode"]').textContent.trim(), 'Kuponkód');
   assert.ok(index('billingAddress') < index('couponCode') && index('couponCode') < index('checkoutBarion') && index('couponApply') < index('checkoutBarion'));
+});
+
+test('?kupon=KOD is saved upper-cased in sessionStorage, removed from the URL and prefilled into the coupon field', async (t) => {
+  const window = await loadPlanner(t, 'http://localhost:8000/tervezo.html?kupon=%20nyar20%20&utm=x#lent');
+  assert.equal(window.sessionStorage.getItem('oviKretaPendingCoupon'), 'NYAR20');
+  assert.equal(window.location.search, '?utm=x', 'csak a kupon paraméter tűnik el');
+  assert.equal(window.location.hash, '#lent');
+  showLockedPreview(window);
+  window.openCheckoutModal();
+  assert.equal(window.document.getElementById('couponCode').value, 'NYAR20');
+});
+
+test('?coupon=KOD works too, and without a code the coupon field stays empty', async (t) => {
+  const window = await loadPlanner(t, 'http://localhost:8000/tervezo.html?coupon=ovi-10');
+  assert.equal(window.sessionStorage.getItem('oviKretaPendingCoupon'), 'OVI-10');
+  assert.equal(window.location.search, '');
+  const plain = await loadPlanner(t);
+  showLockedPreview(plain);
+  plain.openCheckoutModal();
+  assert.equal(plain.document.getElementById('couponCode').value, '');
+  assert.equal(plain.sessionStorage.getItem('oviKretaPendingCoupon'), null);
 });
 
 test('a valid coupon unlocks the plan, hides the invoice button, closes the form and delivers the files by e-mail', async (t) => {

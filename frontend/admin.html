@@ -169,6 +169,18 @@
                 <input id="couponMaxUses" name="max_uses" type="number" min="1" step="1" inputmode="numeric" />
               </div>
               <div>
+                <label for="couponMaxUsesPerUser">Felhasználónkénti limit (üres = korlátlan)</label>
+                <input id="couponMaxUsesPerUser" name="max_uses_per_user" type="number" min="1" step="1" inputmode="numeric" value="1" />
+              </div>
+              <fieldset class="span-2" id="couponProducts">
+                <legend>Érvényes csomagok (ha nincs kijelölve, minden csomagra érvényes)</legend>
+                <label><input type="checkbox" name="allowed_products" value="daily" /> Napi</label>
+                <label><input type="checkbox" name="allowed_products" value="weekly" /> Heti keretterv</label>
+                <label><input type="checkbox" name="allowed_products" value="weekly_detailed" /> Heti komplex</label>
+                <label><input type="checkbox" name="allowed_products" value="academic_daily" /> Hallgatói napi</label>
+                <label><input type="checkbox" name="allowed_products" value="academic_weekly" /> Hallgatói heti</label>
+              </fieldset>
+              <div>
                 <label for="couponValidUntil">Érvényes eddig (nem kötelező)</label>
                 <input id="couponValidUntil" name="valid_until" type="date" />
               </div>
@@ -184,7 +196,7 @@
             </form>
             <div class="admin-table-wrap">
               <table class="admin-table" id="couponsTable">
-                <thead><tr><th>Kód</th><th>Kedvezmény</th><th>Felhasználás</th><th>Kiosztott kedvezmény</th><th>Érvényes eddig</th><th>Megjegyzés</th><th>Aktív</th><th>Műveletek</th></tr></thead>
+                <thead><tr><th>Kód</th><th>Kedvezmény</th><th>Felhasználás</th><th>Limit / felhasználó</th><th>Csomagok</th><th>Kiosztott kedvezmény</th><th>Érvényes eddig</th><th>Megjegyzés</th><th>Aktív</th><th>Műveletek</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>

@@ -158,6 +158,7 @@ function initializeApp() {
   if (window.__oviKretaAppInitialized) return;
   window.__oviKretaAppInitialized = true;
 
+  capturePendingCouponFromUrl();
   renderSeasonalThemeSuggestions();
   loadPublicConfig();
   loadProfileFromStorage();

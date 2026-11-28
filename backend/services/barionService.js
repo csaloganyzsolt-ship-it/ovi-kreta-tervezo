@@ -299,6 +299,9 @@ async function finalizePaid(order) {
         email: order.email,
         generationId: order.documentId,
         planMode: order.planMode,
+        planKey: order.planKey,
+        // A fizetés már megtörtént: a limit nem utasíthatja el, csak naplózza a beváltást.
+        enforce: false,
         originalPrice: order.listPrice,
         discountAmount: order.listPrice - order.amount,
         finalPrice: order.amount

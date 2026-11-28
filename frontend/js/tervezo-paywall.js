@@ -186,6 +186,38 @@ function trackCommerce(name, { kind = planKind(), value, extra = {} } = {}) {
   }
 }
 
+// ?kupon=KOD (vagy ?coupon=KOD): a kód a munkamenetben marad (Google OAuth átirányítás után is), a címsorból pedig eltűnik.
+const PENDING_COUPON_KEY = 'oviKretaPendingCoupon';
+
+function capturePendingCouponFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    const found = ['kupon', 'coupon'].find((name) => url.searchParams.has(name));
+    if (!found) return;
+    const code = String(url.searchParams.get(found) || '').trim().toUpperCase().slice(0, 40);
+    if (code) sessionStorage.setItem(PENDING_COUPON_KEY, code);
+    url.searchParams.delete('kupon');
+    url.searchParams.delete('coupon');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch (error) {
+    console.warn('A kuponkód mentése a címsorból sikertelen:', error.message);
+  }
+}
+
+function getPendingCoupon() {
+  try { return sessionStorage.getItem(PENDING_COUPON_KEY) || ''; } catch (error) { return ''; }
+}
+
+function clearPendingCoupon() {
+  try { sessionStorage.removeItem(PENDING_COUPON_KEY); } catch (error) { /* a böngésző tárolója tiltott: nincs mit törölni */ }
+}
+
+function prefillPendingCoupon() {
+  const input = document.getElementById('couponCode');
+  const code = getPendingCoupon();
+  if (input && code && !input.value.trim()) input.value = code;
+}
+
 function openCheckoutModal() {
   if (generationInFlight || !lastResult) return;
   renderCheckoutPrice();
@@ -196,6 +228,7 @@ function openCheckoutModal() {
   window.telemetry?.logFunnel?.('paywall_opened');
   window.barionPixel?.addToCart(pixelItem());
   openModal('checkoutModal');
+  prefillPendingCoupon();
   document.getElementById('checkoutEmail').focus();
   prefillCheckoutFromProfile();
 }
@@ -412,6 +445,7 @@ async function applyCouponCode() {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`);
+    clearPendingCoupon();
     if (!data.paid) {
       localStorage.setItem(APPLIED_COUPON_KEY, JSON.stringify({ generationId: lastResult.generationId, plan: planKind(), code: data.coupon.code, percent: data.coupon.percent, finalPrice: data.finalPrice }));
       document.getElementById('couponCode').value = '';

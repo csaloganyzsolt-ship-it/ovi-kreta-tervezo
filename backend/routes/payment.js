@@ -179,8 +179,8 @@ async function applyCoupon(req, res) {
     // Az már beváltott kód ugyanarra a tervre ismételten is ugyanazt a munkamenetet adja, akkor is, ha a kerete közben elfogyott.
     coupons.restoreSession(planStore.getDocumentState(generationId)?.coupon_session);
     const known = coupons.sessionFor(generationId);
-    const coupon = known && known.code === coupons.normalizeCode(body.code) ? { code: known.code, percent: 100 } : await coupons.lookup(body.code);
     const product = productFromStoredPlan(body, generationId);
+    const coupon = known && known.code === coupons.normalizeCode(body.code) ? { code: known.code, percent: 100 } : await coupons.lookup(body.code, { userEmail: user?.email || email, productType: product.key });
     const planMode = product.planMode;
     await settingsService.getSettings();
     const discount = coupons.computeDiscount(product.amountHuf, coupon.percent);
@@ -250,11 +250,12 @@ async function checkoutBarion(req, res) {
     }
     const consentRecord = requireConsent(req, body, body.email);
     const user = await recordOwner(req, generationId, body.email);
+    const product = productFromStoredPlan(body, generationId);
     const saved = planStore.getDocumentState(generationId)?.coupon;
     let coupon = null;
     if (saved && saved.percent < 100) {
       try {
-        coupon = await coupons.lookup(saved.code);
+        coupon = await coupons.lookup(saved.code, { userEmail: user?.email || body.email, productType: product.key });
       } catch (error) {
         // A már nem érvényes kupon leválik a dokumentumról, hogy a fizetés teljes áron újrapróbálható legyen.
         if (error.code === 'INVALID_COUPON') await planStore.updateDocument(generationId, { meta: { coupon: null } });
@@ -262,7 +263,6 @@ async function checkoutBarion(req, res) {
       }
     }
     await settingsService.getSettings();
-    const product = productFromStoredPlan(body, generationId);
     const result = await barionService.startPayment({ ...body, generationId, product, planMode: product.planMode, coupon, user, req, consent: consentRecord });
     // A már ellenőrzött számlázási adat így kitölti a következő vásárlást; a hibája nem állítja meg a fizetést.
     if (user) await profileService.rememberBilling(user, barionService.parseBilling(body.billing)).catch((error) => console.error('[profil] A számlázási adatok visszaírása sikertelen:', error.message));

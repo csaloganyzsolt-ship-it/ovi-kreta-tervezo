@@ -291,6 +291,30 @@ test('stats handle an empty database without dividing by zero and report databas
 
 // ---------- Kuponok ----------
 
+test('POST /api/admin/coupons stores the per-user limit (default 1, empty = unlimited) and the allowed packages', async (t) => {
+  const client = useAdminEnv(t, fakeAdmin({ profiles: adminProfiles() }));
+  const base = await listen(t);
+  const post = (body) => call(base, '/api/admin/coupons', { token: 'token-admin', method: 'POST', body });
+  const stored = (code) => client.db.coupons.find((row) => row.code === code);
+
+  assert.equal((await post({ code: 'ALAP', discount_percent: 10 })).status, 201);
+  assert.deepEqual([stored('ALAP').max_uses_per_user, stored('ALAP').allowed_products], [1, null], 'alapérték: 1 és minden csomag');
+  assert.equal((await post({ code: 'KORLATLAN', discount_percent: 10, max_uses_per_user: '' })).status, 201);
+  assert.equal(stored('KORLATLAN').max_uses_per_user, null);
+  const created = await post({ code: 'SZURT', discount_percent: 10, max_uses_per_user: '3', allowed_products: ['daily', 'weekly_detailed', 'daily'] });
+  assert.equal(created.status, 201);
+  assert.deepEqual([stored('SZURT').max_uses_per_user, stored('SZURT').allowed_products], [3, ['daily', 'weekly_detailed']]);
+  const { coupon } = await created.json();
+  assert.deepEqual([coupon.maxUsesPerUser, coupon.allowedProducts], [3, ['daily', 'weekly_detailed']]);
+  assert.equal((await post({ code: 'URES', discount_percent: 10, allowed_products: [] })).status, 201);
+  assert.equal(stored('URES').allowed_products, null);
+  for (const bad of [{ max_uses_per_user: 0 }, { max_uses_per_user: 1.5 }, { allowed_products: ['ingyen'] }, { allowed_products: 'daily' }]) {
+    assert.equal((await post({ code: 'ROSSZ', discount_percent: 10, ...bad })).status, 400, JSON.stringify(bad));
+  }
+  const listed = await (await call(base, '/api/admin/coupons', { token: 'token-admin' })).json();
+  assert.deepEqual(listed.coupons.find((item) => item.code === 'ALAP').allowedProducts, [], 'a listában az üres tömb = minden csomag');
+});
+
 test('POST /api/admin/coupons creates an active coupon, normalizes the code and rejects invalid input', async (t) => {
   const client = useAdminEnv(t, fakeAdmin({ profiles: adminProfiles() }));
   const base = await listen(t);
@@ -803,7 +827,7 @@ test('admin.js: coupon form posts the new coupon and the switch patches the acti
   document.getElementById('couponForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
   await tick();
   const post = state.fetches.find((f) => f.method === 'POST' && f.path === '/api/admin/coupons');
-  assert.deepEqual(post.body, { code: 'nyar20', discount_percent: '20', max_uses: '10', valid_until: null, note: 'Nyári akció' });
+  assert.deepEqual(post.body, { code: 'nyar20', discount_percent: '20', max_uses: '10', max_uses_per_user: '1', allowed_products: [], valid_until: null, note: 'Nyári akció' });
   assert.match(document.getElementById('couponStatus').textContent, /NYAR20/);
   assert.equal(rows().length, 2);
 

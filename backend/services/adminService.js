@@ -3,7 +3,7 @@
 // Az Admin Központ adatrétege (csak a service-role Supabase klienssel hívható, az útvonalakat a requireAdmin védi).
 // A hibák AdminError-ként érkeznek: a 4xx üzenete a kliensnek szól, az 5xx részleteit az útvonal naplózza, de nem adja ki.
 const crypto = require('node:crypto');
-const { CODE_PATTERN, normalizeCode } = require('./coupons');
+const { CODE_PATTERN, PRODUCT_CODES, normalizeCode } = require('./coupons');
 const { normalizeEmail } = require('../utils/email');
 const settingsService = require('./settingsService');
 const auditLog = require('./auditLog');
@@ -96,13 +96,16 @@ async function getStats(client, now = Date.now()) {
 
 // ---------- Kuponok ----------
 
-const COUPON_COLUMNS = 'code, discount_percent, max_uses, valid_until, is_active, note, created_at';
+const COUPON_COLUMNS = 'code, discount_percent, max_uses, max_uses_per_user, allowed_products, valid_until, is_active, note, created_at';
 const REDEMPTION_COLUMNS = 'id, coupon_code, user_email, document_id, plan_mode, original_price, discount_amount, final_price, used_at';
 
 const couponView = (row, usage = {}) => ({
   code: row.code,
   discountPercent: row.discount_percent,
   maxUses: row.max_uses ?? null,
+  // A hiányzó oszlop (régi séma) korlátlant jelent; a migráció után minden sor 1-et vagy NULL-t tárol.
+  maxUsesPerUser: row.max_uses_per_user ?? null,
+  allowedProducts: Array.isArray(row.allowed_products) ? row.allowed_products : [],
   validUntil: row.valid_until ?? null,
   isActive: row.is_active === true,
   note: row.note || '',
@@ -154,6 +157,26 @@ function parseValidUntil(value, now) {
   return new Date(time).toISOString();
 }
 
+// Felhasználónkénti limit: nincs megadva = 1 (alapérték), explicit üres/null = korlátlan (NULL).
+function parseMaxUsesPerUser(value) {
+  if (value === undefined) return 1;
+  if (value === null || value === '') return null;
+  const number = typeof value === 'string' ? Number(value) : value;
+  if (!Number.isInteger(number) || number < 1 || number > 1000000) throw validationError('A felhasználónkénti limit legalább 1 egész szám lehet.');
+  return number;
+}
+
+// Csomagszűrés: üres vagy hiányzó = minden csomag (NULL); egyébként ismert csomagkódok egyedi listája.
+function parseAllowedProducts(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (!Array.isArray(value)) throw validationError('Az érvényes csomagok listája tömb legyen.');
+  const codes = [...new Set(value.map((item) => String(item).trim()))];
+  if (!codes.length) return null;
+  const unknown = codes.filter((code) => !PRODUCT_CODES.includes(code));
+  if (unknown.length) throw validationError(`Ismeretlen csomagkód: ${unknown.join(', ')}.`);
+  return codes;
+}
+
 function parseCouponInput(body = {}, now = Date.now()) {
   const code = normalizeCode(body.code);
   if (!CODE_PATTERN.test(code)) throw validationError('A kuponkód 1–40 karakter lehet: angol betű, szám, kötőjel vagy aláhúzás.');
@@ -167,7 +190,7 @@ function parseCouponInput(body = {}, now = Date.now()) {
   if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') throw validationError('A megjegyzés szöveges legyen.');
   const note = String(body.note || '').trim();
   if (note.length > 200) throw validationError('A megjegyzés legfeljebb 200 karakter lehet.');
-  return { code, discount_percent: percent, max_uses: maxUses, valid_until: parseValidUntil(body.valid_until, now), note: note || null };
+  return { code, discount_percent: percent, max_uses: maxUses, max_uses_per_user: parseMaxUsesPerUser(body.max_uses_per_user), allowed_products: parseAllowedProducts(body.allowed_products), valid_until: parseValidUntil(body.valid_until, now), note: note || null };
 }
 
 async function createCoupon(client, body, now = Date.now(), actor = '') {
@@ -192,6 +215,8 @@ function parseCouponPatch(body = {}, now = Date.now()) {
   }
   if (body.valid_until !== undefined) patch.valid_until = parseValidUntil(body.valid_until, now);
   if (body.max_uses !== undefined) patch.max_uses = parseCouponInput({ code: 'X', discount_percent: 1, max_uses: body.max_uses }, now).max_uses;
+  if (body.max_uses_per_user !== undefined) patch.max_uses_per_user = parseMaxUsesPerUser(body.max_uses_per_user);
+  if (body.allowed_products !== undefined) patch.allowed_products = parseAllowedProducts(body.allowed_products);
   if (body.note !== undefined) patch.note = parseCouponInput({ code: 'X', discount_percent: 1, note: body.note }, now).note;
   if (!Object.keys(patch).length) throw validationError('Az is_active mező logikai érték (true/false) legyen.');
   return patch;

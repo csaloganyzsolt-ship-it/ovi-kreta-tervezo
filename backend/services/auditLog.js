@@ -71,8 +71,8 @@ function describePricing(before, after) {
 const onOff = (value) => (value === true ? 'bekapcsolva' : 'kikapcsolva');
 
 const COUPON_KEY_PREFIX = 'coupon:';
-const COUPON_FIELDS = ['code', 'discount_percent', 'max_uses', 'valid_until', 'is_active', 'note'];
-const COUPON_FIELD_LABELS = { discount_percent: 'kedvezmény', max_uses: 'felhasználási keret', valid_until: 'érvényesség vége', is_active: 'állapot', note: 'megjegyzés' };
+const COUPON_FIELDS = ['code', 'discount_percent', 'max_uses', 'max_uses_per_user', 'allowed_products', 'valid_until', 'is_active', 'note'];
+const COUPON_FIELD_LABELS = { discount_percent: 'kedvezmény', max_uses: 'felhasználási keret', max_uses_per_user: 'felhasználónkénti limit', allowed_products: 'érvényes csomagok', valid_until: 'érvényesség vége', is_active: 'állapot', note: 'megjegyzés' };
 const couponKey = (code) => `${COUPON_KEY_PREFIX}${code}`;
 const isCouponKey = (key) => typeof key === 'string' && key.startsWith(COUPON_KEY_PREFIX);
 

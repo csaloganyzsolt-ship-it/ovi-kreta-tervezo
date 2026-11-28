@@ -77,6 +77,28 @@ function useSupabase(t, client) {
   return client;
 }
 
+// Atomi RPC-szimuláció: a függvény törzse szinkron fut (mint a Postgres sorzár alatt), ezért a párhuzamos hívások sorban látják egymás beszúrását.
+function addAtomicRpc(client) {
+  client.rpcCalls = [];
+  client.rpc = async (name, args) => {
+    client.rpcCalls.push({ name, args });
+    await new Promise((resolve) => setImmediate(resolve));
+    const coupon = client.tables.coupons.find((row) => row.code === args.p_code);
+    if (!coupon) return { data: { ok: false, reason: 'not_found' }, error: null };
+    const rows = client.tables.coupon_redemptions;
+    if (args.p_document_id && rows.some((row) => row.coupon_code === args.p_code && row.document_id === args.p_document_id)) return { data: { ok: true, already: true }, error: null };
+    if (args.p_enforce) {
+      const allowed = coupon.allowed_products || [];
+      if (args.p_plan_key && allowed.length && !allowed.includes(args.p_plan_key)) return { data: { ok: false, reason: 'product' }, error: null };
+      if (coupon.max_uses != null && rows.filter((row) => row.coupon_code === args.p_code).length >= coupon.max_uses) return { data: { ok: false, reason: 'exhausted' }, error: null };
+      if (coupon.max_uses_per_user != null && args.p_user_email && rows.filter((row) => row.coupon_code === args.p_code && String(row.user_email).toLowerCase() === args.p_user_email).length >= coupon.max_uses_per_user) return { data: { ok: false, reason: 'per_user' }, error: null };
+    }
+    rows.push({ id: rows.length + 1, coupon_code: args.p_code, user_email: args.p_user_email, document_id: args.p_document_id });
+    return { data: { ok: true, already: false }, error: null };
+  };
+  return client;
+}
+
 const couponRow = (overrides = {}) => ({ code: 'OVI50', discount_percent: 50, max_uses: null, valid_until: null, is_active: true, note: '', created_at: '2026-01-01T00:00:00Z', ...overrides });
 
 async function listen(t) {
@@ -636,4 +658,64 @@ test('a client plan that disagrees with the stored plan is rejected with 400 on 
     assert.equal(missing.status, 404, `${route}: hiányzó tervezet`);
   }
   assert.equal(calls.start.length, 0, 'egyik elutasított kérés sem jutott el a Barionig');
+});
+
+
+// ---------- Felhasználónkénti limit, csomagszűrés, atomi beváltás ----------
+
+test('coupon lookup enforces the per-user limit by e-mail (case-insensitive), NULL means unlimited', async (t) => {
+  useSupabase(t, fakeSupabase({
+    coupons: [couponRow({ code: 'EGYSZER', max_uses_per_user: 1 }), couponRow({ code: 'KETSZER', max_uses_per_user: 2 }), couponRow({ code: 'KORLATLAN', max_uses_per_user: null })],
+    coupon_redemptions: [
+      { id: 1, coupon_code: 'EGYSZER', user_email: 'vevo@example.com' },
+      { id: 2, coupon_code: 'KETSZER', user_email: 'vevo@example.com' },
+      { id: 3, coupon_code: 'KORLATLAN', user_email: 'vevo@example.com' },
+      { id: 4, coupon_code: 'KORLATLAN', user_email: 'vevo@example.com' }
+    ]
+  }));
+  await assert.rejects(coupons.lookup('EGYSZER', { userEmail: ' Vevo@Example.COM ' }), (error) => error.code === 'INVALID_COUPON' && error.message === 'Ezt a kuponkódot már felhasználtad.');
+  assert.equal((await coupons.lookup('EGYSZER', { userEmail: 'masik@example.com' })).percent, 50, 'más e-mail használhatja');
+  assert.equal((await coupons.lookup('EGYSZER')).percent, 50, 'e-mail nélkül nincs felhasználónkénti ellenőrzés');
+  assert.equal((await coupons.lookup('KETSZER', { userEmail: 'vevo@example.com' })).percent, 50, 'a második használat még belefér');
+  assert.equal((await coupons.lookup('KORLATLAN', { userEmail: 'vevo@example.com' })).percent, 50);
+});
+
+test('coupon lookup rejects a package that is not in allowed_products, empty or NULL list allows all', async (t) => {
+  useSupabase(t, fakeSupabase({
+    coupons: [couponRow({ code: 'CSAKNAPI', allowed_products: ['daily'] }), couponRow({ code: 'HETI', allowed_products: ['weekly_detailed'] }), couponRow({ code: 'URES', allowed_products: [] }), couponRow({ code: 'NULLA', allowed_products: null })]
+  }));
+  assert.equal((await coupons.lookup('CSAKNAPI', { productType: 'daily' })).percent, 50);
+  await assert.rejects(coupons.lookup('CSAKNAPI', { productType: 'academic_weekly' }), (error) => error.code === 'INVALID_COUPON' && error.message === 'Ez a kuponkód erre a csomagra nem érvényes.');
+  assert.equal((await coupons.lookup('HETI', { productType: 'weekly_package' })).percent, 50, 'a belső weekly_package a weekly_detailed kóddal egyezik');
+  await assert.rejects(coupons.lookup('HETI', { productType: 'weekly_summary' }), /nem érvényes/);
+  for (const code of ['URES', 'NULLA']) assert.equal((await coupons.lookup(code, { productType: 'academic_daily' })).percent, 50, code);
+  assert.equal((await coupons.lookup('CSAKNAPI')).percent, 50, 'csomag nélkül nincs szűrés');
+});
+
+test('logRedemption goes through the atomic RPC, so parallel redemptions cannot exceed the total or the per-user limit', async (t) => {
+  const client = addAtomicRpc(useSupabase(t, fakeSupabase({
+    coupons: [couponRow({ code: 'KERET', max_uses: 2, max_uses_per_user: null }), couponRow({ code: 'EMBER', max_uses: null, max_uses_per_user: 1 })]
+  })));
+  const redeem = (code, email, n) => coupons.logRedemption({ code, email, generationId: `gen_${code}_${n}`, planMode: 'standard', planKey: 'weekly_summary', originalPrice: 390, discountAmount: 390, finalPrice: 0 }).then(() => 'ok', (error) => error.message);
+
+  const total = await Promise.all([1, 2, 3, 4, 5].map((n) => redeem('KERET', `vevo${n}@example.com`, n)));
+  assert.equal(total.filter((result) => result === 'ok').length, 2, 'az összesített keret nem léphető túl');
+  assert.ok(total.filter((result) => result !== 'ok').every((message) => message === 'A kupon felhasználási kerete elfogyott.'));
+
+  const perUser = await Promise.all([1, 2, 3].map((n) => redeem('EMBER', n === 2 ? 'Vevo@Example.com' : 'vevo@example.com', n)));
+  assert.equal(perUser.filter((result) => result === 'ok').length, 1, 'ugyanaz az e-mail csak egyszer válthatja be');
+  assert.ok(perUser.filter((result) => result !== 'ok').every((message) => message === 'Ezt a kuponkódot már felhasználtad.'));
+  assert.equal(client.rpcCalls[0].args.p_plan_key, 'weekly', 'a belső árkulcs csomagkódra képződik');
+
+  await coupons.logRedemption({ code: 'EMBER', email: 'vevo@example.com', generationId: 'gen_EMBER_1', planMode: 'standard', originalPrice: 1, discountAmount: 1, finalPrice: 0 });
+  assert.equal(client.tables.coupon_redemptions.filter((row) => row.coupon_code === 'EMBER').length, 1, 'ugyanarra a dokumentumra idempotens');
+});
+
+test('logRedemption falls back to a plain insert when the client has no RPC and reports other RPC errors', async (t) => {
+  const client = useSupabase(t, fakeSupabase({ coupons: [couponRow()] }));
+  await coupons.logRedemption({ code: 'ovi50', email: 'A@B.hu', generationId: 'gen_x', planMode: 'standard', originalPrice: 390, discountAmount: 195, finalPrice: 195 });
+  assert.equal(client.tables.coupon_redemptions[0].user_email, 'a@b.hu');
+  client.rpc = async () => ({ data: null, error: { code: '53300', message: 'too many connections' } });
+  await assert.rejects(coupons.logRedemption({ code: 'OVI50', email: 'a@b.hu', generationId: 'gen_y', planMode: 'standard' }), /too many connections/);
+  assert.equal(client.tables.coupon_redemptions.length, 1, 'RPC-hibánál nem naplóz csendben');
 });
