@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { addVersion, buildVersion } = require('./cache-bust');
 const { copyAssets } = require('./copy-assets');
+const { renderLegalPage } = require('./generate-legal-page');
 const { SUPPORT_EMAIL, TURNSTILE_SITE_KEY, SUPABASE_PUBLIC_URL, SUPABASE_PUBLISHABLE_KEY, barionPixelId, PAGES, SITE_ASSETS, SEO_FILES, publicCompany, applyCompanyToHtml } = require('../backend/services/siteConstants');
 
 const root = path.join(__dirname, '..');
@@ -48,7 +49,9 @@ for (const file of [...SEO_FILES, ...SITE_ASSETS]) {
   fs.copyFileSync(path.join(frontend, file), path.join(out, file));
 }
 for (const page of PAGES) {
-  fs.writeFileSync(path.join(out, page), addVersion(applyCompanyToHtml(applySiteVerification(fs.readFileSync(path.join(frontend, page), 'utf8'))), version));
+  // Az önálló jogi oldal a build pillanatában aktív cégprofillal készül újra, hogy a statikus szöveg ne maradhasson elavult.
+  const source = page === 'adatvedelem.html' ? renderLegalPage() : fs.readFileSync(path.join(frontend, page), 'utf8');
+  fs.writeFileSync(path.join(out, page), addVersion(applyCompanyToHtml(applySiteVerification(source)), version));
 }
 copyAssets(frontend, out);
 

@@ -3,11 +3,11 @@
 // Egyetlen forrás a nyilvános ügyfélszolgálati e-mailhez és a Turnstile site kulcshoz (szerver, levelek, build scriptek).
 // A site.js böngészős tartaléka (DEFAULT_SUPPORT_EMAIL) és a statikus láblécek e-mailje tesztből ellenőrzött másolat.
 // Egyetlen statikus fájllista: a server.js, a build scriptek és a check-site.js is innen dolgoznak.
-const PAGES = ['index.html', 'tervezo.html', 'ertekeles.html', 'profil.html', 'leiratkozas.html', 'admin.html'];
+const PAGES = ['index.html', 'tervezo.html', 'ertekeles.html', 'profil.html', 'leiratkozas.html', 'adatvedelem.html', 'admin.html'];
 const SITE_ASSETS = [
   'styles.css', 'js/site.js', 'js/theme-init.js', 'js/cookie-consent.js', 'js/telemetry.js', 'js/tracking.js',
   'js/tervezo-core.js', 'js/tervezo-academic.js', 'js/tervezo-weekly.js', 'js/tervezo-form.js', 'js/tervezo-config.js', 'js/tervezo-preview.js', 'js/tervezo-export.js',
-  'js/tervezo-generate.js', 'js/tervezo-paywall.js', 'js/tervezo-history.js', 'js/tervezo-init.js', 'js/pricing-ui.js', 'js/barion-pixel.js', 'js/auth.js', 'js/profil.js', 'js/leiratkozas.js', 'js/admin.js',
+  'js/tervezo-generate.js', 'js/tervezo-paywall.js', 'js/tervezo-history.js', 'js/tervezo-init.js', 'js/pricing-ui.js', 'js/barion-pixel.js', 'js/auth.js', 'js/profil.js', 'js/leiratkozas.js', 'js/legal-page.js', 'js/admin.js',
   'favicon.svg', 'favicon.ico', 'logo.svg'
 ];
 const SEO_FILES = ['robots.txt', 'sitemap.xml'];

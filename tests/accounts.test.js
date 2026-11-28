@@ -1692,3 +1692,25 @@ test('a Google-s migráció a name kulcsból is kitölti a profil nevét, és be
   assert.match(sql, /raw_user_meta_data ->> 'name'/);
   assert.match(require('node:fs').readFileSync(require('node:path').join(root, 'RUN_ALL_PENDING_MIGRATIONS.sql'), 'utf8'), /-- >>>>>>>>>> 20261210090000_google_oauth_profile\.sql/);
 });
+
+test('az önálló adatvedelem.html JS nélkül is teljes: 4 dokumentum, horgonyok, nincs helyőrző és telefonszám', () => {
+  const nodeFs = require('node:fs');
+  const nodePath = require('node:path');
+  const { PAGES, SITE_ASSETS } = require('../backend/services/siteConstants');
+  const html = nodeFs.readFileSync(nodePath.join(__dirname, '..', 'frontend', 'adatvedelem.html'), 'utf8');
+  assert.ok(PAGES.includes('adatvedelem.html') && SITE_ASSETS.includes('js/legal-page.js'));
+  const order = ['id="adatvedelem"', 'id="aszf"', 'id="impresszum"', 'id="fizetes"'].map((id) => html.indexOf(id));
+  assert.ok(order.every((at) => at > 0) && order.every((at, i) => i === 0 || at > order[i - 1]), 'a 4 szekció hiányzik vagy rossz sorrendű');
+  for (const anchor of ['#adatvedelem', '#aszf', '#impresszum', '#fizetes']) assert.ok(html.includes(`href="${anchor}"`), anchor);
+  for (const needle of ['Google Gemini', 'OAuth', 'Süti', 'Csalogány Zsolt egyéni vállalkozó', '390 Ft']) assert.ok(html.includes(needle), needle);
+  assert.doesNotMatch(html, /\{\{|\}\}/);
+  assert.doesNotMatch(html, /telefon|tel:|\+36|\b06[ -]?\d{1,2}[ -]?\d{3}/i);
+  assert.ok(/<a href="adatvedelem\.html"/.test(nodeFs.readFileSync(nodePath.join(__dirname, '..', 'frontend', 'index.html'), 'utf8')), 'a főoldali lábléc linkel az oldalra');
+  assert.ok(nodeFs.readFileSync(nodePath.join(__dirname, '..', 'frontend', 'sitemap.xml'), 'utf8').includes('https://ovitervezo.hu/adatvedelem.html'));
+  assert.equal(require('node:child_process').spawnSync('node', ['scripts/generate-legal-page.js', '--check'], { cwd: nodePath.join(__dirname, '..') }).status, 0, 'a statikus oldal elavult');
+  const logo = nodeFs.readFileSync(nodePath.join(__dirname, '..', 'frontend', 'assets', 'google-oauth-logo.png'));
+  assert.equal(logo.subarray(1, 4).toString(), 'PNG');
+  assert.equal(logo.readUInt32BE(16), 240);
+  assert.equal(logo.readUInt32BE(20), 240);
+  assert.ok(logo.length < 1024 * 1024);
+});
