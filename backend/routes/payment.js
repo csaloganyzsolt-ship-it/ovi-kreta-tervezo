@@ -93,7 +93,11 @@ async function recordDeliveryFailure(order, error, req) {
 
 // A tárolt terv a mérvadó: az academic tervezet nem fizethető standard áron akkor sem, ha a kliens ezt kéri (lásd productFromStoredPlan).
 // 45/2014. (II. 26.) Korm. rendelet 29. § (1) m): digitális adattartalomnál a vevő kifejezett nyilatkozata nélkül nem indul fizetés; a nyilatkozat bizonyítékként a rendszernaplóba kerül.
-const CONSENT_VERSION = '2026-11-29';
+const CONSENT_VERSION = '2026-11-30';
+// Az érvényes verzió az Adminban megadott érték (beállítás-gyorsítótár), ennek hiányában a kódbeli állandó.
+const effectiveConsentVersion = () => settingsService.effectiveConsentVersion(settingsService.peek(), CONSENT_VERSION);
+
+// A nyilatkozat időpontja (UTC) és a verzió a rendelésen is rögzül (45/2014. Korm. r.), nem csak a rendszernaplóban.
 function requireConsent(req, body, email) {
   const consent = body.consent || {};
   if (consent.terms !== true || consent.digitalContent !== true) {
@@ -102,10 +106,14 @@ function requireConsent(req, body, email) {
     error.code = 'CONSENT_REQUIRED';
     throw error;
   }
+  const acceptedAt = new Date().toISOString();
+  const version = effectiveConsentVersion();
+  // Az IP és a user-agent a rendszernaplóba kerül, amelyet a retentionService 90 nap után töröl.
   logger.info('consent', 'Fogyasztói nyilatkozat rögzítve (ÁSZF/adatkezelés elfogadása, azonnali teljesítés kérése, elállási jog elvesztése)', {
     email: String(email || '').slice(0, 200),
-    details: { termsAccepted: true, immediatePerformanceRequested: true, withdrawalRightAcknowledged: true, version: CONSENT_VERSION, generationId: String(body.generationId || '').slice(0, 100), ip: req?.ip, userAgent: String(req?.get?.('user-agent') || '').slice(0, 160) }
+    details: { termsAccepted: true, immediatePerformanceRequested: true, withdrawalRightAcknowledged: true, version, generationId: String(body.generationId || '').slice(0, 100), ip: req?.ip, userAgent: String(req?.get?.('user-agent') || '').slice(0, 160) }
   });
+  return { termsAcceptedAt: acceptedAt, digitalWaiverAcceptedAt: acceptedAt, consentVersion: version };
 }
 
 
@@ -126,7 +134,7 @@ function productFromStoredPlan(body, generationId) {
 async function createCheckout(req, res) {
   try {
     const body = req.body || {};
-    requireConsent(req, body, body.email);
+    const consentRecord = requireConsent(req, body, body.email);
     const generationId = String(body.generationId || '').slice(0, 100);
     if (generationId) await planStore.loadPlan(generationId);
     const product = productFromStoredPlan(body, generationId);
@@ -147,6 +155,7 @@ async function createCheckout(req, res) {
         planKey: session.plan,
         amount: session.amountHuf,
         meta: orderMetaFor(product),
+        consent: consentRecord,
         title: String(body.title || '').replace(/\s+/g, ' ').trim().slice(0, 200) || undefined,
         paymentMethod: 'Stripe'
       });
@@ -181,7 +190,7 @@ async function applyCoupon(req, res) {
       return res.json({ success: true, paid: false, coupon: { code: coupon.code, percent: coupon.percent }, plan: product.key, ...discount, generationId });
     }
 
-    requireConsent(req, body, email);
+    const consentRecord = requireConsent(req, body, email);
     const session = await coupons.redeem({ code: coupon.code, generationId, email, plan: product.key, planMode, originalPrice: product.amountHuf });
     // Először a documents sor mentődik (feloldva), majd az orders; bármelyik hibája 5xx-ként kerül vissza, és a terv nem marad feloldva.
     const unlockMeta = { coupon: { code: coupon.code, plan: product.key, planMode, ...discount }, coupon_session: session };
@@ -197,6 +206,7 @@ async function applyCoupon(req, res) {
         planKey: session.plan,
         amount: 0,
         meta: orderMetaFor(product),
+        consent: consentRecord,
         couponCode: session.code,
         paymentMethod: 'Kupon'
       });
@@ -238,7 +248,7 @@ async function checkoutBarion(req, res) {
     if (!generationId || !(await planStore.loadPlan(generationId))) {
       return res.status(404).json({ success: false, error: 'A tervezet már nem érhető el a szerveren, ezért nem fizethető. Készíts újat.' });
     }
-    requireConsent(req, body, body.email);
+    const consentRecord = requireConsent(req, body, body.email);
     const user = await recordOwner(req, generationId, body.email);
     const saved = planStore.getDocumentState(generationId)?.coupon;
     let coupon = null;
@@ -253,7 +263,7 @@ async function checkoutBarion(req, res) {
     }
     await settingsService.getSettings();
     const product = productFromStoredPlan(body, generationId);
-    const result = await barionService.startPayment({ ...body, generationId, product, planMode: product.planMode, coupon, user, req });
+    const result = await barionService.startPayment({ ...body, generationId, product, planMode: product.planMode, coupon, user, req, consent: consentRecord });
     // A már ellenőrzött számlázási adat így kitölti a következő vásárlást; a hibája nem állítja meg a fizetést.
     if (user) await profileService.rememberBilling(user, barionService.parseBilling(body.billing)).catch((error) => console.error('[profil] A számlázási adatok visszaírása sikertelen:', error.message));
     if (body.subscribeNewsletter === true) await saveCheckoutSubscription(user, body);
@@ -346,7 +356,8 @@ async function deliverPurchase(req, res) {
         invoiceNumber: order.invoiceNumber,
         title: req.body?.title,
         planMode: requestedPlanMode(req),
-        documentId: session.generationId || id
+        documentId: session.generationId || id,
+        consent: order.consent || undefined
       });
     } catch (error) {
       await orders.releaseDelivery(order.orderNumber).catch((e) => console.error('[orders]', e.message));
@@ -366,6 +377,7 @@ async function deliverCouponPurchase(req, res, session) {
   const orderNumber = orders.orderNumberFor(session.id, session.created);
   const attachments = mailService.sanitizeAttachments(req.body?.files);
   if (!(await orders.claimDelivery(orderNumber, MAX_DELIVERIES))) return res.json({ success: true, sent: false, reason: 'already_sent' });
+  const couponOrder = await orders.getByOrderNumber(orderNumber).catch((error) => { console.error('[orders]', error.message); return null; });
   try {
     await mailService.sendPurchaseEmail({
       to: session.email,
@@ -374,7 +386,8 @@ async function deliverCouponPurchase(req, res, session) {
       attachments,
       title: req.body?.title,
       planMode: session.planMode,
-      documentId: session.generationId || session.id
+      documentId: session.generationId || session.id,
+      consent: couponOrder?.consent || undefined
     });
   } catch (error) {
     await orders.releaseDelivery(orderNumber).catch((e) => console.error('[orders]', e.message));
@@ -486,4 +499,4 @@ router.post('/apply-coupon', couponLimiter, applyCoupon);
 router.get('/checkout-session/:id', verifyCheckout);
 router.get('/invoice/:id', downloadInvoice);
 
-module.exports = { router, stripeWebhook, barionWebhook, deliverPurchase, applyCoupon };
+module.exports = { router, stripeWebhook, barionWebhook, deliverPurchase, applyCoupon, CONSENT_VERSION, effectiveConsentVersion };

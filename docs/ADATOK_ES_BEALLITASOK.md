@@ -103,3 +103,12 @@ Ezek ötletek, jelenleg nincsenek megvalósítva.
 - `oviKreta_lastGeneration`: az utolsó sikeres generálás payloadja, űrlapállapota és eredménye. Azonos bemenetnél nincs szerverhívás, és ez a napi limit betelte után is működik.
 - `oviKreta_dailyCount`: `{ date, count }`, naponta legfeljebb 3 új (szerverhívással járó) generálás; sikeres fizetés után 0-ra áll. A szerver IP-nként 24 óránként 3 sikeres generálást enged (429).
 - Oldalfrissítés után, ha van ki nem fizetett kész terv, az 1. lépés tetején a „Visszatöltés” gomb visszaállítja az űrlapot és a 4. lépés előnézetét.
+
+## Jogi szövegek, hozzájárulás és adatmegőrzés
+
+- **Admin → Beállítások → Jogi szövegek**: `legal_documents` (`terms`, `privacy`, `impressum`, `payment`; mód: `default` | `custom_html` | `iframe_url`) és `consent_version` a `system_settings` táblában (külön migráció nem kell). Az egyedi HTML mentéskor szerveroldalon tisztított (`sanitize-html`, max. 200 000 karakter), az iframe URL csak `https://`. Üres `consent_version` esetén a kódbeli `CONSENT_VERSION` él. Mindkettő visszaállítható az előzményekből.
+- `GET /api/public/legal` (`Cache-Control: public, max-age=60`): módok, tisztított HTML, iframe URL, `updated_at`, `consent_version`; a `/api/config` is adja a `consent_version`-t. Hiba esetén a frontend a beépített szöveget mutatja (`console.warn`).
+- **CSP `frame-src https:`** (`siteConstants.js`, `.htaccess`): az admin által megadott külső jogi szolgáltató iframe-jéhez kell; az iframe `sandbox="allow-same-origin allow-popups"` (szkript nélkül).
+- **Rendelés hozzájárulás**: `20261209090000_orders_consent.sql` (`terms_accepted_at`, `digital_waiver_accepted_at`, `consent_version` + `service_role` törlési jog a `system_logs`/`analytics_events` táblára) – futtatni kell a Supabase SQL Editorban. A migráció előtt az adat az `orders.meta.consent` tükörben marad. A visszaigazoló e-mail tartós adathordozón tartalmazza a nyilatkozatot.
+- **Megőrzés** (`services/retentionService.js`, naponta, csak éles Supabase mellett): system_logs 90 nap, analytics_events 14 hónap, vendég tervezetek 30 nap (a rendeléshez kötöttek kivételével), törölt fiókok archívuma 30 nap, 8 évnél régebbi rendelések személyes adatainak anonimizálása (a rendelés nem törlődik).
+E

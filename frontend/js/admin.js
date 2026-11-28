@@ -1141,6 +1141,7 @@
       for (const [key, id] of TRACKING_FIELDS) byId(id).value = settings.tracking_config?.[key] || '';
       renderTrackingBadges();
       renderToolLinks(settings.external_links);
+      await loadLegal(settings);
     } catch (error) {
       flash('generalStatus', 'generalError', `A beállítások nem tölthetők be: ${errorMessage(error)}`, true);
     }
@@ -1481,6 +1482,95 @@
   function activateSettingsTab(name) {
     document.querySelectorAll('[data-settings-tab]').forEach((tab) => tab.setAttribute('aria-selected', tab.dataset.settingsTab === name ? 'true' : 'false'));
     document.querySelectorAll('[data-settings-panel]').forEach((panel) => { panel.hidden = panel.dataset.settingsPanel !== name; });
+  }
+
+  // ---------- Jogi szövegek (ÁSZF / GDPR) ----------
+
+  const LEGAL_DOC_TO_SITE_KEY = { terms: 'terms', privacy: 'privacy', impressum: 'imprint', payment: 'billing' };
+  const LEGAL_DOC_KEYS = Object.keys(LEGAL_DOC_TO_SITE_KEY);
+  let legalDraft = {};
+  let legalCurrent = 'terms';
+
+  function emptyLegalDoc(source) {
+    return { mode: source?.mode || 'default', custom_html: source?.custom_html || '', iframe_url: source?.iframe_url || '', updated_at: source?.updated_at || '' };
+  }
+
+  function syncLegalMode() {
+    const mode = byId('legalMode').value;
+    byId('legalHtmlWrap').hidden = mode !== 'custom_html';
+    byId('legalIframeWrap').hidden = mode !== 'iframe_url';
+  }
+
+  function stashLegalForm() {
+    const doc = legalDraft[legalCurrent] || emptyLegalDoc();
+    legalDraft[legalCurrent] = { ...doc, mode: byId('legalMode').value, custom_html: byId('legalHtml').value, iframe_url: byId('legalIframeUrl').value.trim() };
+  }
+
+  function showLegalDoc(key) {
+    legalCurrent = key;
+    const doc = legalDraft[key] || emptyLegalDoc();
+    byId('legalMode').value = doc.mode;
+    byId('legalHtml').value = doc.custom_html;
+    byId('legalIframeUrl').value = doc.iframe_url;
+    byId('legalPreview').hidden = true;
+    byId('legalPreview').replaceChildren();
+    setText('legalUpdatedAt', doc.updated_at ? `Utolsó módosítás: ${new Date(doc.updated_at).toLocaleString('hu-HU')}` : 'Még nem módosítva (beépített szöveg).');
+    syncLegalMode();
+  }
+
+  async function loadLegal(settings) {
+    legalDraft = Object.fromEntries(LEGAL_DOC_KEYS.map((key) => [key, emptyLegalDoc(settings.legal_documents?.[key])]));
+    byId('setConsentVersion').value = settings.consent_version || '';
+    showLegalDoc(byId('legalDocSelect').value);
+    try {
+      const data = await api('/api/public/legal');
+      setText('consentEffective', `Jelenleg érvényes verzió: ${data.consent_version}`);
+    } catch (error) {
+      setText('consentEffective', `A hatályos verzió nem kérdezhető le: ${errorMessage(error)}`);
+    }
+  }
+
+  // Az előnézet a megjelenítéssel azonos tisztítón és helyőrző-kitöltésen megy át, majd DOM-csomópontként kerül be.
+  function previewLegal() {
+    const html = sanitizeLegalHtml(resolveLegalPlaceholders(byId('legalHtml').value));
+    const parsed = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+    const box = byId('legalPreview');
+    box.replaceChildren(...Array.from(parsed.body.childNodes));
+    box.hidden = false;
+  }
+
+  function copyDefaultLegal() {
+    const defaults = LEGAL_TEXTS[LEGAL_DOC_TO_SITE_KEY[legalCurrent]]?.[1];
+    if (!defaults) return;
+    if (byId('legalHtml').value.trim() && !window.confirm('Felülírod a szerkesztőben lévő szöveget a beépített szöveggel?')) return;
+    byId('legalHtml').value = defaults.trim();
+    byId('legalMode').value = 'custom_html';
+    syncLegalMode();
+  }
+
+  const saveLegalRequest = (event) => saveSettings(event, () => {
+    stashLegalForm();
+    return {
+      legal_documents: Object.fromEntries(LEGAL_DOC_KEYS.map((key) => [key, { mode: legalDraft[key].mode, custom_html: legalDraft[key].custom_html, iframe_url: legalDraft[key].iframe_url }])),
+      consent_version: byId('setConsentVersion').value.trim()
+    };
+  }, { status: 'legalStatus', error: 'legalError', button: 'legalSave' });
+
+  // Mentés után a szerver által beállított updated_at értékek újratöltése.
+  async function saveLegal(event) {
+    await saveLegalRequest(event);
+    try {
+      const { settings } = await api('/api/admin/settings');
+      await loadLegal(settings);
+    } catch (error) {
+      console.error('A jogi szövegek újratöltése sikertelen:', error);
+    }
+  }
+
+  function setConsentToday() {
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, '0');
+    byId('setConsentVersion').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   }
 
   // ---------- Téma-ajánlók ----------
@@ -1936,6 +2026,12 @@
     byId('notificationSplitForm').addEventListener('submit', saveNotificationSplit);
     byId('linksForm').addEventListener('submit', saveLinks);
     byId('trackingForm').addEventListener('submit', saveTracking);
+    byId('legalForm').addEventListener('submit', saveLegal);
+    byId('legalMode').addEventListener('change', syncLegalMode);
+    byId('legalDocSelect').addEventListener('change', () => { stashLegalForm(); showLegalDoc(byId('legalDocSelect').value); });
+    byId('legalCopyDefault').addEventListener('click', copyDefaultLegal);
+    byId('legalPreviewBtn').addEventListener('click', previewLegal);
+    byId('consentToday').addEventListener('click', setConsentToday);
     TRACKING_FIELDS.forEach(([, id]) => byId(id).addEventListener('input', renderTrackingBadges));
     document.querySelectorAll('[data-history-key]').forEach((button) => button.addEventListener('click', () => openHistory(button.dataset.historyKey)));
     byId('historyKey').addEventListener('change', () => openHistory());

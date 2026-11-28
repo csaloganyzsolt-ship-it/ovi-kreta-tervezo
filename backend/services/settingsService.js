@@ -33,6 +33,11 @@ const MAX_TEMPLATE_NAME_LENGTH = 80;
 const MAX_PRICE_HUF = 100000;
 const MAX_PROMPT_LENGTH = 100000;
 const MAX_TEMPLATE_LENGTH = 100000;
+// terms: ÁSZF, privacy: Adatkezelési tájékoztató, impressum: Impresszum (a frontend „imprint”), payment: Fizetési tájékoztató (a frontend „billing”).
+const LEGAL_DOC_KEYS = Object.freeze(['terms', 'privacy', 'impressum', 'payment']);
+const LEGAL_MODES = Object.freeze(['default', 'custom_html', 'iframe_url']);
+const CONSENT_VERSION_PATTERN = /^[A-Za-z0-9._-]{1,32}$/;
+const { sanitizeLegalHtml, MAX_CUSTOM_HTML_LENGTH } = require('./htmlSanitizer');
 
 const DEFAULT_SETTINGS = Object.freeze({
   // Az árak egyetlen alapérték-forrása; minden más felület ezt (vagy az Admin-értéket) használja.
@@ -59,7 +64,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   billing_profile: process.env.BILLING_PROFILE === 'kft' ? 'kft' : 'ev',
   payment_provider: 'barion',
   // Csak az alapértéktől eltérő rész tárolódik (lásd plannerConfigDefaults.js).
-  planner_config: Object.freeze({ texts: Object.freeze({}), optionLists: Object.freeze({}) })
+  planner_config: Object.freeze({ texts: Object.freeze({}), optionLists: Object.freeze({}) }),
+  // Admin által szerkeszthető jogi dokumentumok (alapértelmezés: a site.js beépített szövege) és a hozzájárulási verzió (üres: a kódbeli CONSENT_VERSION).
+  legal_documents: Object.freeze(Object.fromEntries(LEGAL_DOC_KEYS.map((key) => [key, Object.freeze({ mode: 'default', custom_html: '', iframe_url: '', updated_at: '' })]))),
+  consent_version: ''
 });
 
 class SettingsError extends Error {
@@ -135,9 +143,45 @@ function normalizeRows(rows) {
   out.external_links = Object.fromEntries(LINK_KEYS.map((key) => [key, isValidHttpsUrl(out.external_links[key]) ? out.external_links[key] : '']));
   out.tracking_config = Object.fromEntries(TRACKING_KEYS.map((key) => [key, isValidTrackingValue(key, out.tracking_config[key]) ? out.tracking_config[key] : DEFAULT_SETTINGS.tracking_config[key]]));
   out.maintenance_mode = out.maintenance_mode === true;
+  out.legal_documents = normalizeLegalDocuments(out.legal_documents);
+  out.consent_version = typeof out.consent_version === 'string' && CONSENT_VERSION_PATTERN.test(out.consent_version) ? out.consent_version : '';
   if (!BILLING_PROFILE_TYPES.includes(out.billing_profile)) out.billing_profile = defaults().billing_profile;
   if (!PAYMENT_PROVIDERS.includes(out.payment_provider)) out.payment_provider = defaults().payment_provider;
   return out;
+}
+
+// A hiányos vagy hibás jogi dokumentum alapértelmezett módra esik (az adatbázis tartalma így sem adhat érvénytelen alakot).
+function normalizeLegalDocuments(source) {
+  const raw = source && typeof source === 'object' && !Array.isArray(source) ? source : {};
+  const out = {};
+  for (const key of LEGAL_DOC_KEYS) {
+    const doc = raw[key] && typeof raw[key] === 'object' ? raw[key] : {};
+    const html = typeof doc.custom_html === 'string' ? doc.custom_html.slice(0, MAX_CUSTOM_HTML_LENGTH) : '';
+    const url = isValidHttpsUrl(doc.iframe_url) ? doc.iframe_url : '';
+    let mode = LEGAL_MODES.includes(doc.mode) ? doc.mode : 'default';
+    if ((mode === 'custom_html' && !html.trim()) || (mode === 'iframe_url' && !url)) mode = 'default';
+    out[key] = { mode, custom_html: html, iframe_url: url, updated_at: typeof doc.updated_at === 'string' ? doc.updated_at : '' };
+  }
+  return out;
+}
+
+// Nyilvános nézet: csak a nem alapértelmezett dokumentumok hordoznak tartalmat; az egyedi HTML kiadáskor is újra tisztítva megy ki.
+function publicLegal(settings, fallbackConsentVersion = '') {
+  const docs = normalizeLegalDocuments(settings?.legal_documents);
+  const documents = {};
+  for (const key of LEGAL_DOC_KEYS) {
+    const doc = docs[key];
+    documents[key] = { mode: doc.mode, updated_at: doc.updated_at };
+    if (doc.mode === 'custom_html') documents[key].html = sanitizeLegalHtml(doc.custom_html);
+    if (doc.mode === 'iframe_url') documents[key].iframe_url = doc.iframe_url;
+  }
+  return { documents, consent_version: effectiveConsentVersion(settings, fallbackConsentVersion) };
+}
+
+// A hozzájárulási verzió: az Adminban megadott érték, ennek hiányában a kódbeli állandó.
+function effectiveConsentVersion(settings, fallback = '') {
+  const configured = settings?.consent_version;
+  return typeof configured === 'string' && CONSENT_VERSION_PATTERN.test(configured) ? configured : fallback;
 }
 
 function dbError(message, error) {
@@ -334,6 +378,41 @@ function validatePatch(patch, current, options = {}) {
       if (!isValidTrackingValue(key, value)) throw new SettingsError(`Érvénytelen ${TRACKING_FIELDS[key].label} (formátum: ${TRACKING_FIELDS[key].example}). Üresen hagyva kikapcsolt.`);
       updates.tracking_config[key] = value;
     }
+  }
+  if ('legal_documents' in patch) {
+    const source = patch.legal_documents;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) throw new SettingsError('A jogi dokumentumok JSON objektum legyenek.');
+    const extra = Object.keys(source).filter((key) => !LEGAL_DOC_KEYS.includes(key));
+    if (extra.length) throw new SettingsError(`Ismeretlen jogi dokumentum: ${extra.slice(0, 3).join(', ')}.`);
+    const base = normalizeLegalDocuments(current.legal_documents);
+    const stamp = new Date().toISOString();
+    updates.legal_documents = {};
+    for (const key of LEGAL_DOC_KEYS) {
+      const before = base[key];
+      if (!(key in source)) { updates.legal_documents[key] = before; continue; }
+      const doc = source[key];
+      if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new SettingsError(`A(z) ${key} jogi dokumentum JSON objektum legyen.`);
+      const mode = 'mode' in doc ? doc.mode : before.mode;
+      if (!LEGAL_MODES.includes(mode)) throw new SettingsError('A jogi dokumentum módja „default”, „custom_html” vagy „iframe_url” lehet.');
+      const rawHtml = 'custom_html' in doc ? doc.custom_html : before.custom_html;
+      if (typeof rawHtml !== 'string') throw new SettingsError('Az egyedi HTML szöveg legyen.');
+      if (rawHtml.length > MAX_CUSTOM_HTML_LENGTH) throw new SettingsError(`Az egyedi HTML legfeljebb ${MAX_CUSTOM_HTML_LENGTH} karakter lehet.`);
+      const rawUrl = 'iframe_url' in doc ? doc.iframe_url : before.iframe_url;
+      if (typeof rawUrl !== 'string') throw new SettingsError('Az iframe cím szöveg legyen.');
+      const url = rawUrl.trim();
+      if (url && !isValidHttpsUrl(url)) throw new SettingsError('Az iframe cím érvényes https:// URL legyen (javascript:, data:, http: nem engedélyezett).');
+      const html = sanitizeLegalHtml(rawHtml);
+      if (mode === 'custom_html' && !html) throw new SettingsError('Egyedi HTML módhoz szöveg megadása kötelező (a tisztítás után nem maradt tartalom).');
+      if (mode === 'iframe_url' && !url) throw new SettingsError('Külső szolgáltatói módhoz https:// URL megadása kötelező.');
+      const changed = before.mode !== mode || before.custom_html !== html || before.iframe_url !== url;
+      updates.legal_documents[key] = { mode, custom_html: html, iframe_url: url, updated_at: changed ? stamp : before.updated_at };
+    }
+  }
+  if ('consent_version' in patch) {
+    if (typeof patch.consent_version !== 'string') throw new SettingsError('A hozzájárulási verzió szöveg legyen.');
+    const version = patch.consent_version.trim();
+    if (version && !CONSENT_VERSION_PATTERN.test(version)) throw new SettingsError('A hozzájárulási verzió legfeljebb 32 karakter lehet (betű, szám, pont, kötőjel, alsóvonás). Üresen hagyva a beépített verzió érvényes.');
+    updates.consent_version = version;
   }
   if ('planner_config' in patch) {
     try {
@@ -607,6 +686,6 @@ function composeEmail(templates, id, values = {}) {
 
 module.exports = {
   isValidModelName, TRACKING_KEYS, PRICE_TIERS, LINK_KEYS, BILLING_PROFILE_TYPES, PAYMENT_PROVIDERS, TEMPLATE_IDS, DEFAULT_SETTINGS, DEFAULT_DAILY_GENERATION_CAP, CACHE_TTL_MS, SettingsError,
-  MAX_PROMPT_LENGTH, validatePatch, getSettings, peek, invalidate, updateSettings, publicConfig, pricingTierFor, dailyGenerationCapOf, resolveNotificationEmail, isValidEmail, resolveAiModel,
+  MAX_PROMPT_LENGTH, LEGAL_DOC_KEYS, LEGAL_MODES, publicLegal, effectiveConsentVersion, validatePatch, getSettings, peek, invalidate, updateSettings, publicConfig, pricingTierFor, dailyGenerationCapOf, resolveNotificationEmail, isValidEmail, resolveAiModel,
   listTemplates, listHistory, updateTemplate, createTemplate, deleteTemplate, resetTemplate, DEFAULT_TEMPLATES, getTemplates, fillPlaceholders, composeEmail, plannerConfig
 };

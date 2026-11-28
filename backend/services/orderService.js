@@ -21,13 +21,16 @@ const FIELDS = Object.freeze({
   documentSynced: 'document_synced', createdAt: 'created_at'
 });
 const ALL_COLUMNS = [...Object.values(FIELDS), 'updated_at'].join(', ');
-// Hibamezők: külön kezelve, hogy a kód a migráció (last_error, last_error_at, meta) lefuttatása előtt is működjön.
-const ERROR_COLUMNS = 'last_error, last_error_at, meta';
+// Hibamezők: külön kezelve, hogy a kód a migráció (last_error, last_error_at, meta, terms_accepted_at, digital_waiver_accepted_at, consent_version) lefuttatása előtt is működjön.
+const ERROR_COLUMNS = 'last_error, last_error_at, meta, terms_accepted_at, digital_waiver_accepted_at, consent_version';
+// Elállási jogról lemondás és ÁSZF-elfogadás (45/2014. Korm. r.); az oszlopokat a 20261209090000_orders_consent.sql hozza létre, a meta.consent tükör oszlop nélkül is megőrzi.
+const CONSENT_COLUMNS = Object.freeze({ termsAcceptedAt: 'terms_accepted_at', digitalWaiverAcceptedAt: 'digital_waiver_accepted_at', consentVersion: 'consent_version' });
 const memory = new Map();
 const alertedErrors = new Map();
 let errorColumns = null;
 
-const isMissingErrorColumn = (error) => /last_error|\bmeta\b/.test(String(error?.message || ''));
+const isMissingErrorColumn = (error) => /last_error|\bmeta\b|terms_accepted_at|digital_waiver_accepted_at|consent_version/.test(String(error?.message || ''));
+const isMissingConsentColumn = (error) => /terms_accepted_at|digital_waiver_accepted_at|consent_version/.test(String(error?.message || ''));
 
 // A számlán és a levelekben is szereplő rendelésszám (OVI-ÉÉHHNN-XXXXXX).
 function orderNumberFor(sessionId, created = new Date()) {
@@ -44,7 +47,13 @@ function toRow(order) {
     row[column] = value;
   }
   // Árkomponensek, kiválasztott napok (utólagos számlázhatóság); az oszlopot a 20261207090000_orders_meta.sql hozza létre.
-  if (order.meta && typeof order.meta === 'object') row.meta = order.meta;
+  const consent = order.consent && typeof order.consent === 'object' ? order.consent : null;
+  if (consent) {
+    for (const [field, column] of Object.entries(CONSENT_COLUMNS)) if (consent[field]) row[column] = consent[field];
+  }
+  if ((order.meta && typeof order.meta === 'object') || consent) {
+    row.meta = { ...(order.meta && typeof order.meta === 'object' ? order.meta : {}), ...(consent ? { consent: { ...consent } } : {}) };
+  }
   return row;
 }
 
@@ -58,6 +67,10 @@ function fromRow(row) {
   order.lastError = row.last_error || null;
   order.lastErrorAt = row.last_error_at || null;
   order.meta = row.meta && typeof row.meta === 'object' ? row.meta : null;
+  const mirrored = order.meta?.consent && typeof order.meta.consent === 'object' ? order.meta.consent : {};
+  const consent = {};
+  for (const [field, column] of Object.entries(CONSENT_COLUMNS)) consent[field] = row[column] || mirrored[field] || null;
+  order.consent = consent.termsAcceptedAt || consent.digitalWaiverAcceptedAt || consent.consentVersion ? consent : null;
   return order;
 }
 
@@ -95,6 +108,12 @@ async function upsertOrder(order) {
     return true;
   }
   let { error } = await client.from('orders').upsert(row, { onConflict: 'order_number' });
+  if (error && isMissingConsentColumn(error)) {
+    // A migráció még nem futott le: a fizetés nem akadhat el, a nyilatkozat a meta.consent tükörben megmarad, a hiányt hangosan jelezzük.
+    console.error(`[orders] A nyilatkozat-oszlopok hiányoznak (futtasd a 20261209090000_orders_consent.sql migrációt); a rendelés csak a meta.consent tükörrel mentődik: ${order.orderNumber}`);
+    for (const column of Object.values(CONSENT_COLUMNS)) delete row[column];
+    ({ error } = await client.from('orders').upsert(row, { onConflict: 'order_number' }));
+  }
   if (error && 'meta' in row && /\bmeta\b/.test(error.message)) {
     // A migráció még nem futott le: a rendelés (és a fizetés) nem akadhat el, de a hiányt hangosan jelezzük.
     console.error(`[orders] Az orders.meta oszlop hiányzik (futtasd a 20261207090000_orders_meta.sql migrációt); a rendelés meta nélkül mentődik: ${order.orderNumber}`);

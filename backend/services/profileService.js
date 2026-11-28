@@ -232,9 +232,6 @@ async function purgeExpiredArchives() {
   return (data || []).length;
 }
 
-// Induláskor (a gyakori újraindítások miatt) és naponta egyszer fut.
-const runPurge = () => purgeExpiredArchives().catch((error) => console.error('[profil]', error.message));
-setTimeout(runPurge, 60 * 1000).unref();
-setInterval(runPurge, DAY_MS).unref();
+// Az időzítést a retentionService végzi (induláskor és naponta).
 
 module.exports = { ProfileError, FIELD_LIMITS, parseProfileInput, getProfile, saveProfile, rememberBilling, claimGuestRecords, claimGuestRecordsSafe, subscribeNewsletter, subscribeGuest, unsubscribeNewsletter, deleteAccount, purgeExpiredArchives };

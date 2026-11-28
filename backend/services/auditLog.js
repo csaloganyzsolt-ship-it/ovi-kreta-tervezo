@@ -105,6 +105,14 @@ function describeChange(key, before, after) {
     const changed = Object.keys(labels).filter((field) => !isEqual(before?.[field], after?.[field])).map((field) => `${labels[field]}: ${before?.[field] || '–'} → ${after?.[field] || '–'}`);
     return `Analitika és pixelek módosítva${changed.length ? ` (${changed.join('; ')})` : ' (nincs látható eltérés)'}.`;
   }
+  if (key === 'consent_version') return `Hozzájárulási verzió: ${before || 'beépített'} → ${after || 'beépített'}.`;
+  if (key === 'legal_documents') {
+    const labels = { terms: 'ÁSZF', privacy: 'Adatkezelési tájékoztató', impressum: 'Impresszum', payment: 'Fizetési tájékoztató' };
+    const modes = { default: 'beépített', custom_html: 'egyedi HTML', iframe_url: 'külső iframe' };
+    const changed = Object.keys(labels).filter((doc) => before?.[doc]?.mode !== after?.[doc]?.mode || before?.[doc]?.custom_html !== after?.[doc]?.custom_html || before?.[doc]?.iframe_url !== after?.[doc]?.iframe_url)
+      .map((doc) => `${labels[doc]}: ${modes[before?.[doc]?.mode] || '–'} → ${modes[after?.[doc]?.mode] || '–'}`);
+    return `Jogi szövegek módosítva${changed.length ? ` (${changed.join('; ')})` : ' (nincs látható eltérés)'}.`;
+  }
   if (key === 'ai_config') {
     const parts = [];
     if (before?.model !== after?.model) parts.push(`modell: ${before?.model ?? '–'} → ${after?.model ?? '–'}`);
@@ -115,7 +123,7 @@ function describeChange(key, before, after) {
 }
 
 // Az egykattintásos visszaállítást támogató beállítások (mind a validatePatch-en át íródik vissza).
-const RESTORABLE_SETTING_KEYS = Object.freeze(['planner_config', 'pricing', 'ai_config', 'maintenance_mode', 'daily_generation_cap', 'announcement_bar', 'external_links', 'tracking_config', 'billing_profile', 'payment_provider', 'notification_email', 'billing_notification_email', 'error_notification_email']);
+const RESTORABLE_SETTING_KEYS = Object.freeze(['planner_config', 'pricing', 'ai_config', 'maintenance_mode', 'daily_generation_cap', 'announcement_bar', 'external_links', 'tracking_config', 'billing_profile', 'payment_provider', 'notification_email', 'billing_notification_email', 'error_notification_email', 'legal_documents', 'consent_version']);
 const isRestorableKey = (key) => RESTORABLE_SETTING_KEYS.includes(key) || isThemeKey(key);
 
 module.exports = { recordChange, describeChange, themeKey, isThemeKey, themeSnapshot, couponKey, isCouponKey, couponSnapshot, isRestorableKey, isEqual, THEME_FIELDS, THEME_KEY_PREFIX, COUPON_KEY_PREFIX, RESTORABLE_SETTING_KEYS, isMissingColumn };

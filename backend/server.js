@@ -7,7 +7,8 @@ const supabase = require('./services/supabaseService');
 const { createApiLimiter, DEFAULT_GENERATE_LIMIT } = require('./utils/rateLimits');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { router: paymentRouter, stripeWebhook, barionWebhook, deliverPurchase } = require('./routes/payment');
+const { router: paymentRouter, stripeWebhook, barionWebhook, deliverPurchase, CONSENT_VERSION } = require('./routes/payment');
+const retentionService = require('./services/retentionService');
 const { router: accountRouter } = require('./routes/account');
 const { router: adminRouter } = require('./routes/admin');
 const authService = require('./services/authService');
@@ -198,6 +199,7 @@ app.get('/api/config', async (_req, res) => {
       tracking_config: { ...settings.tracking_config, barion_pixel_id: effectiveBarionId },
       company: { ...publicCompany(env, profileType), email: String(env.SUPPORT_EMAIL || '').trim() || SUPPORT_EMAIL },
       paymentProvider,
+      consent_version: settingsService.effectiveConsentVersion(settings, CONSENT_VERSION),
       barionPixelId: paymentProvider === 'barion' ? effectiveBarionId : '',
       stripePublishableKey: stripeService.stripePublishableKey(env, profileType),
       stripeTestMode: stripeService.isTestMode(env)
@@ -205,6 +207,19 @@ app.get('/api/config', async (_req, res) => {
   } catch (error) {
     logger.error('settings', error);
     res.status(error.status || 500).json({ success: false, error: 'A beállítások jelenleg nem érhetők el.' });
+  }
+});
+
+// Nyilvános jogi szövegek: csak a nem alapértelmezett dokumentumok hordoznak tartalmat (tisztított HTML vagy https iframe cím). Hiba esetén a böngésző a beépített szövegre esik vissza.
+app.get('/api/public/legal', async (_req, res) => {
+  try {
+    const settings = await settingsService.getSettings();
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.json({ success: true, ...settingsService.publicLegal(settings, CONSENT_VERSION) });
+  } catch (error) {
+    logger.error('settings', error);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(error.status || 500).json({ success: false, error: 'A jogi szövegek jelenleg nem érhetők el.' });
   }
 });
 
@@ -907,6 +922,7 @@ function start(port = PORT) {
   else console.error(`Supabase kapcsolat: HIÁNYZIK (SUPABASE_URL: ${db.urlSet ? 'van' : 'nincs'}, titkos kulcs: ${db.keySet ? 'van' : 'nincs'}). Rendelések és tervezetek mentése nem lehetséges!`);
   // Az aktív cégprofil az adatbázisból töltődik be; hiba esetén hangosan naplózunk, a környezeti változó marad a tartalék.
   settingsService.getSettings().catch((error) => logger.error('settings', `A beállítások indítási betöltése sikertelen: ${error.message}`));
+  retentionService.startRetention(process.env);
   return app.listen(port, HOST, () => {
     console.log(`OviTervező is running on ${HOST}:${port}`);
   });

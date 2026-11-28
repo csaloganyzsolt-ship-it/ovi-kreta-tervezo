@@ -8,18 +8,19 @@ const DEFAULT_COMPANY = {
   regLabel: 'EV nyilvántartási szám',
   regNo: '51507048',
   court: '',
+  authority: 'Nyilvántartó hatóság: Nemzeti Adó- és Vámhivatal (NAV) – Egyéni Vállalkozók Nyilvántartása\nIlletékes kamara: Győr-Moson-Sopron Vármegyei Kereskedelmi és Iparkamara (GYMSKIK)',
   address: '9153 Öttevény, Kossuth Lajos utca 26.',
   vatNote: 'Alanyi adómentes (AAM) értékesítés, az árak 0 Ft ÁFÁ-t tartalmaznak.'
 };
 const PROCESSORS_LIST = `<ol>
 <li><strong>Barion Payment Zrt.</strong> (1117 Budapest, Irinyi József utca 4–20. 2. em.; Cg. 01-10-048552; MNB engedélyszám: H-EN-I-1064/2013) – elektronikus fizetés lebonyolítása és a Barion csalásmegelőzési (fraud prevention) Pixel.</li>
 <li><strong>KBOSS.hu Kft. – Számlázz.hu</strong> (1031 Budapest, Záhony utca 7.; Cg. 01-09-303201) – számlakiállítás, számlaarchiválás és a számla kézbesítése.</li>
-<li><strong>Nethely Kft.</strong> (1115 Budapest, Halmi utca 29.; Cg. 01-09-961790; info@nethely.hu) – webtárhely és e-mail kézbesítés.</li>
-<li><strong>Supabase, Inc.</strong> (970 Toa Payoh North #07-04, Singapore 318992; a tárolás az EU-ban lévő adatközpontban történik) – felhős adatbázis és felhasználói hitelesítés.</li>
-<li><strong>Render Services, Inc.</strong> (525 Brannan Street, Suite 300, San Francisco, CA 94107, USA; SCC garanciák) – a szerveroldali alkalmazás (API) futtatása.</li>
-<li><strong>Cloudflare, Inc.</strong> (101 Townsend St, San Francisco, CA 94107, USA; SCC garanciák) – DNS, CDN és a Cloudflare Turnstile robotvédelem.</li>
-<li><strong>Google Ireland Limited</strong> (Gordon House, Barrow Street, Dublin 4, Írország) – a Google Gemini alapú szakmai tervezetgenerálás (a vásárló személyes adatainak átadása nélkül), valamint a statisztikai sütik elfogadása esetén a Google Analytics 4.</li>
-<li><strong>Meta Platforms Ireland Limited</strong> (Merrion Road, Dublin 4, D04 X2K5, Írország) – kizárólag a marketing sütik elfogadása esetén, a Meta Pixel általi konverziómérés.</li>
+<li><strong>Nethely Kft.</strong> (1115 Budapest, Halmi utca 29.; Cg. 01-09-961790; weboldal: https://www.nethely.hu; e-mail: info@nethely.hu) – webtárhely, valamint a tranzakciós e-mailek kézbesítése (SMTP).</li>
+<li><strong>Supabase, Inc.</strong> (970 Toa Payoh North #07-04, Singapore 318992; a tárolás az EU-ban lévő adatközpontban történik; adattovábbítási jogalap: DPF-tanúsítvány és/vagy SCC) – felhős adatbázis és felhasználói hitelesítés.</li>
+<li><strong>Render Services, Inc.</strong> (525 Brannan Street, Suite 300, San Francisco, CA 94107, USA; weboldal: https://render.com; e-mail: legal@render.com; adattovábbítási jogalap: DPF-tanúsítvány és/vagy SCC) – a szerveroldali alkalmazás (API) futtatása.</li>
+<li><strong>Cloudflare, Inc.</strong> (101 Townsend St, San Francisco, CA 94107, USA; weboldal: https://www.cloudflare.com; e-mail: privacyquestions@cloudflare.com; adattovábbítási jogalap: DPF-tanúsítvány és/vagy SCC) – DNS, CDN és a Cloudflare Turnstile robotvédelem.</li>
+<li><strong>Google Ireland Limited / Google LLC</strong> (Gordon House, Barrow Street, Dublin 4, Írország / Mountain View, CA, USA; adattovábbítási jogalap: DPF-tanúsítvány és/vagy SCC) – a következő szolgáltatásokhoz: (1) Google Gemini API: fizetős API, a szakmai tervezetgeneráláshoz (a vásárló személyes adatainak átadása nélkül); a Google a beküldött adatokat nem használja modellképzésre; (2) Google Analytics 4: kizárólag a statisztikai sütik elfogadása esetén; (3) Google Workspace (Sheets és Drive): a számlázási és könyvelési adminisztráció automatizált továbbítása – a vevő neve, e-mail címe és a számlafájl; (4) Google-fiókos belépés (OAuth): opcionális belépési mód, amely a szolgáltató beállítását követően érhető el.</li>
+<li><strong>Meta Platforms Ireland Limited</strong> (Merrion Road, Dublin 4, D04 X2K5, Írország; adattovábbítási jogalap: DPF-tanúsítvány és/vagy SCC) – kizárólag a marketing sütik elfogadása esetén, a Meta Pixel általi konverziómérés.</li>
 </ol>`;
 const LEGAL_TEXTS = {
   terms: ['Általános Szerződési Feltételek (ÁSZF)', `
@@ -50,12 +51,12 @@ const LEGAL_TEXTS = {
 <h3>4. Teljesítés és az elállási jog kizárása</h3>
 <p>A teljesítés a sikeres bankkártyás fizetést követően azonnal megtörténik: a rendszer a tervezetet a böngészőben letölthetővé teszi, valamint ezzel párhuzamosan elektronikus levélben (Word és PDF melléklettel) elküldi a Felhasználó által megadott e-mail címre. Közösségi alkalmazások (pl. Facebook, Messenger, Instagram) beépített böngészőjében a letöltés korlátozott lehet; ilyenkor a Felhasználó külső böngészőt használhat, a tervezet e-mailben mindenképp megérkezik.</p>
 <p>A fogyasztó és a vállalkozás közötti szerződések részletes szabályairól szóló 45/2014. (II. 26.) Korm. rendelet 29. § (1) bekezdés m) pontja alapján a fogyasztót nem illeti meg a 14 napos indokolás nélküli elállási jog olyan, nem tárgyi adathordozón nyújtott digitális adattartalom esetén, amelynek teljesítése a fogyasztó előzetes, kifejezett beleegyezésével és tudomásul vételével megkezdődött, mielőtt az elállási határidő lejárt volna.</p>
-<p>A fizetés megkezdése előtt a Felhasználónak <strong>kötelező jelölőnégyzettel</strong> kifejezetten nyilatkoznia kell arról, hogy (1) elfogadja jelen ÁSZF-et és megismerte az Adatkezelési tájékoztatót, valamint (2) kifejezetten kéri a szerződés azonnali teljesítését (a digitális adattartalom azonnali hozzáférhetővé tételét), és tudomásul veszi, hogy a teljesítés megkezdésével elveszíti a 14 napos elállási jogát. E nyilatkozatok nélkül a fizetés nem indítható; a nyilatkozat megtörténtét a Szolgáltató bizonyítási célból naplózza. A Szolgáltató a teljesítést (a tervezet hozzáférhetővé tételét, valamint e-mailben történő kézbesítését) a sikeres fizetést követően azonnal megkezdi, és erről e-mailben visszaigazolást küld.</p>
+<p>A fizetés megkezdése előtt a Felhasználónak <strong>kötelező jelölőnégyzettel</strong> kifejezetten nyilatkoznia kell arról, hogy (1) elfogadja jelen ÁSZF-et és megismerte az Adatkezelési tájékoztatót, valamint (2) kifejezetten kéri a szerződés azonnali teljesítését (a digitális adattartalom azonnali hozzáférhetővé tételét), és tudomásul veszi, hogy a teljesítés megkezdésével elveszíti a 14 napos elállási jogát. E nyilatkozatok nélkül a fizetés nem indítható. A nyilatkozatok megtörténtét a Szolgáltató bizonyítási célból rögzíti: az elfogadás időpontját (UTC időbélyeg, külön az ÁSZF-elfogadásét és az elállási jogról való lemondásét) és az elfogadott jogi szövegek verzióját a megrendelés adatai között tárolja, továbbá a nyilatkozatról a vásárlásról küldött visszaigazoló e-mailben tartós adathordozón is megerősítést küld. A Szolgáltató a teljesítést (a tervezet hozzáférhetővé tételét, valamint e-mailben történő kézbesítését) a sikeres fizetést követően azonnal megkezdi.</p>
 <h3>5. Szellemi tulajdon és felhasználási jogok</h3>
 <p>Az OviTervező weboldal felülete, forráskódja, grafikai elemei és adatbázisai a Szolgáltató kizárólagos szellemi tulajdonát képezik. A megvásárolt tervezetek tekintetében a Szolgáltató nem kizárólagos, határozatlan idejű felhasználási jogot biztosít a vásárlónak saját, illetve intézményi pedagógiai munkájához (szabadon módosítható, kinyomtatható, beilleszthető az óvodai naplóba). A megvásárolt anyagok és a szoftver viszonteladása, nyilvános kereskedelmi terjesztése vagy tömeges továbbértékesítése szigorúan tilos.</p>
 <h3>6. Szavatosság és felelősségkorlátozás</h3>
 <ul>
-<li>A Szolgáltató a szoftver technikai működéséért és a dokumentumok (.docx, .pdf) letölthetőségéért felel. Hibás teljesítés (pl. kézbesítetlen e-mail, sérült fájl) esetén a Felhasználó az {{SUPPORT_EMAIL}} címen kérheti az anyag díjmentes újraküldését vagy javítását. A fogyasztót a Polgári Törvénykönyv szerinti kellékszavatossági jogok megilletik: kijavítást vagy kicserélést kérhet, ennek teljesíthetetlensége esetén árleszállítást, illetve a szerződéstől való elállást.</li>
+<li>A Szolgáltató a szoftver technikai működéséért és a dokumentumok (.docx, .pdf) letölthetőségéért felel. Hibás teljesítés (pl. kézbesítetlen e-mail, sérült fájl) esetén a Felhasználó az {{SUPPORT_EMAIL}} címen kérheti az anyag díjmentes újraküldését vagy javítását. A fogyasztót a Polgári Törvénykönyv (Ptk.) és a digitális adattartalom-szolgáltatásra vonatkozó szerződésekről szóló 373/2021. (VI. 30.) Korm. rendelet szerinti, <strong>2 éves kellékszavatossági (jogszavatossági) jogok</strong> illetik meg a digitális tartalom tekintetében: kijavítást vagy kicserélést kérhet, ennek teljesíthetetlensége esetén árleszállítást, illetve a szerződéstől való elállást.</li>
 <li>A Szolgáltató nem vállal felelősséget a generált pedagógiai tartalom maradéktalan szakmai tévedésmentességéért, intézményi ellenőrzéseken való megfelelőségéért vagy az internetszolgáltatásból eredő külső kiesésekért. Ez a korlátozás a fogyasztó jogszabályból eredő jogait nem érinti.</li>
 </ul>
 <h3>7. Panaszkezelés és jogérvényesítés</h3>
@@ -64,6 +65,14 @@ const LEGAL_TEXTS = {
 <li>Fogyasztói jogvita esetén a Felhasználó jogosult a lakóhelye vagy a Szolgáltató székhelye szerinti Békéltető Testülethez fordulni: Győr-Moson-Sopron Vármegyei Békéltető Testület, 9021 Győr, Szent István út 10/a., e-mail: bekelteto.testulet@gymsmkik.hu</li>
 <li>Az Európai Bizottság online vitarendezési (ODR) platformja 2025. július 20-án megszűnt, ezért arra a Szolgáltató nem hivatkozik; a fogyasztói jogviták a békéltető testület előtt, illetve bíróságon rendezhetők.</li>
 <li>Fogyasztóvédelmi hatósági eljárást a Felhasználó a lakóhelye szerint illetékes kormányhivatalnál kezdeményezhet (a hatóságok elérhetősége: <a href="https://www.kormanyhivatal.hu" target="_blank" rel="noopener">kormanyhivatal.hu</a>); a békéltető testületek listája: <a href="https://www.bekeltet.hu" target="_blank" rel="noopener">bekeltet.hu</a>. A békéltető testületi eljárásban a Szolgáltatót együttműködési kötelezettség terheli.</li>
+</ul>
+<h3>8. EU AI Act átláthatóság / mesterséges intelligencia</h3>
+<ul>
+<li>A tervezetek előállításához a Szolgáltató a Google Gemini nagy nyelvi modelljét (mesterséges intelligencia) használja; a Felhasználó tehát MI által generált tartalommal találkozik.</li>
+<li>Az MI-kimenet pontatlanságokat, tárgyi tévedéseket vagy a valóságban nem létező állításokat („hallucináció”) tartalmazhat.</li>
+<li>A generált dokumentum nem hatósági, minisztériumi vagy egyéb hivatalos dokumentum, és nem minősül hivatalos állásfoglalásnak.</li>
+<li>A dokumentum felhasználása előtt a pedagógus kötelező szakmai felülvizsgálata és jóváhagyása szükséges; a felhasználásért a Felhasználó felel.</li>
+<li>A szabad szöveges mezőkbe (téma, kerülendő elemek, eszközök, egyéb megjegyzés) gyermekek személyes adatai nem írhatók, így azok az MI-nek sem kerülnek átadásra.</li>
 </ul>`],
   privacy: ['Adatkezelési Tájékoztató (GDPR)', `
 <h3>1. Az Adatkezelő adatai</h3>
@@ -109,17 +118,22 @@ const LEGAL_TEXTS = {
 <h3>3. Bankkártyás fizetés</h3>
 <p>A bankkártyás fizetést a Barion Payment Zrt. (Magyarország) fizetési szolgáltató kezeli. A bankkártya érzékeny adataihoz (kártyaszám, lejárati idő, CVC kód) a {{COMPANY_NAME}} és az OviTervező szerverei semmilyen formában nem férnek hozzá, azokat nem ismerik és nem tárolják.</p>
 <h3>4. Címzettek és adatfeldolgozók köre</h3>
-<p>Az adatkezelés során az Adatkezelő az alábbi technológiai partnereket veszi igénybe adatfeldolgozóként (az USA-ba történő adattovábbítás az Európai Bizottság megfelelőségi határozata (EU–US Data Privacy Framework), illetve általános szerződési feltételek (SCC) alapján történik):</p>
+<p>Az adatkezelés során az Adatkezelő az alábbi technológiai partnereket veszi igénybe adatfeldolgozóként (az USA-ba történő adattovábbítás az Európai Bizottság megfelelőségi határozata (EU–US Data Privacy Framework, DPF-tanúsítvány) és/vagy általános szerződési feltételek (SCC) alapján történik a Render, a Cloudflare, a Supabase, a Google és a Meta esetében):</p>
 ${PROCESSORS_LIST}
 <h3>5. Az érintettek jogai</h3>
 <p>Kérheted az Adatkezelőtől a rád vonatkozó személyes adatokhoz való hozzáférést, azok helyesbítését, törlését (kivéve a számviteli törvény által kötelezően előírt 8 éves számlaadatokat), illetve az adatkezelés korlátozását. Kérelmet az {{SUPPORT_EMAIL}} címre küldhetsz.</p>
+<ul>
+<li><strong>Adathordozhatóság (GDPR 20. cikk):</strong> kérheted a rád vonatkozó, általad megadott adatok géppel olvasható formában történő kiadását. Önkiszolgáló exportfunkciót jelenleg nem biztosítunk, ezért a kérelmet e-mailben teljesítjük, legkésőbb 30 napon belül.</li>
+<li><strong>Tiltakozás (GDPR 21. cikk):</strong> a jogos érdeken alapuló adatkezelés (pl. csalásmegelőzés, szolgáltatásvédelem) ellen indokolt kérelemmel tiltakozhatsz.</li>
+<li><strong>Hozzájárulás visszavonása:</strong> az önkéntes hozzájáruláson alapuló adatkezelések (süti-hozzájárulás, hírlevél) esetén a hozzájárulást bármikor visszavonhatod (Süti beállítások gomb, hírlevél leiratkozás), ez nem érinti a visszavonás előtti adatkezelés jogszerűségét.</li>
+<li><strong>Fiók törlése (önkiszolgáló):</strong> a Profil oldalon a <strong>„Fiók törlése”</strong> gombbal a fiókod azonnal megszűnik. A fiókadatokat és a tervezeteidet a rendszer 30 napig archívumban őrzi a helyreállítás lehetőségéért, majd véglegesen törli. A számviteli törvény szerint kötelezően megőrzendő számlaadatok (rendelések, számlák) ez alól kivételt képeznek: ezeket 8 évig őrizzük, majd anonimizáljuk.</li>
+</ul>
 <h3>6. Jogorvoslati lehetőségek</h3>
 <p>Ha megítélésed szerint személyes adataid kezelése sérti a hatályos adatvédelmi jogszabályokat, panasszal fordulhatsz a felügyeleti hatósághoz:</p>
 <ul>
 <li>Nemzeti Adatvédelmi és Információszabadság Hatóság (NAIH)</li>
 <li>Székhely: 1055 Budapest, Falk Miksa utca 9-11.</li>
 <li>Postacím: 1363 Budapest, Pf. 9.</li>
-<li>Telefon: +36 (1) 391-1400</li>
 <li>E-mail: ugyfelszolgalat@naih.hu</li>
 <li>Weboldal: <a href="https://naih.hu" target="_blank" rel="noopener">naih.hu</a></li>
 </ul>
@@ -131,9 +145,11 @@ ${PROCESSORS_LIST}
 <tbody>
 <tr class="legal-table-group"><th colspan="4">Elengedhetetlen (mindig aktív)</th></tr>
 <tr><td>Bejelentkezési munkamenet (Supabase, helyi tárhely: <code>sb-…-auth-token</code>)</td><td>Opcionális felhasználói fiók, belépve maradás</td><td>Szerződés teljesítése (GDPR 6. cikk (1) bek. b) pont)</td><td>A munkamenet lejáratáig vagy kijelentkezésig</td></tr>
-<tr><td><code>ovi_cookie_consent</code> (helyi tárhely)</td><td>A süti-hozzájárulás döntésének megőrzése</td><td>Jogi kötelezettség és jogos érdek (GDPR 6. cikk (1) bek. c) és f) pont)</td><td>Legfeljebb 12 hónap, vagy a tájékoztató módosulásáig</td></tr>
-<tr><td>Cloudflare Turnstile sütik (Cloudflare, Inc.)</td><td>Robotvédelem a tervezet generálásakor</td><td>Jogos érdek (GDPR 6. cikk (1) bek. f) pont) – a szolgáltatás védelme</td><td>Munkamenet, illetve a szolgáltató által megadott rövid idő</td></tr>
+<tr><td><code>ovi_cookie_consent</code> (helyi tárhely)</td><td>A süti-hozzájárulás döntésének megőrzése</td><td>Jogi kötelezettség és jogos érdek (GDPR 6. cikk (1) bek. c) és f) pont)</td><td>365 nap a döntés időpontjától, vagy a tájékoztató módosulásáig</td></tr>
+<tr><td>Cloudflare Turnstile sütik, pl. <code>cf_clearance</code> (Cloudflare, Inc.)</td><td>Robotvédelem a tervezet generálásakor</td><td>Jogos érdek (GDPR 6. cikk (1) bek. f) pont) – a szolgáltatás védelme</td><td>Munkamenet, illetve a szolgáltató által megadott rövid idő (a <code>cf_clearance</code> jellemzően legfeljebb 1 év)</td></tr>
 <tr><td>Barion alap csalásmegelőzési Pixel, pl. <code>ba_vid</code> (Barion Payment Zrt.)</td><td>Fizetési csalások megelőzése a bankkártyás fizetés biztonsága érdekében</td><td>Jogos érdek (GDPR 6. cikk (1) bek. f) pont)</td><td>A Barion Payment Zrt. tájékoztatója szerint, legfeljebb 1 év</td></tr>
+<tr><td>Fizetés- és vásárlás-azonosítók (helyi tárhely): <code>ovi_tracked_purchases</code>, <code>oviKretaBarionPurchases</code>, <code>oviKretaPaidSessions</code>, <code>oviKretaUnlocked</code>, <code>oviKretaPendingCheckout</code></td><td>A fizetés visszatérésének kezelése, a megvásárolt tervezet feloldása, a vásárlás-események kétszeri elküldésének megakadályozása; a szerverhez csak a fizetés ellenőrzéséhez szükséges azonosító jut el</td><td>Szerződés teljesítése és jogos érdek (GDPR 6. cikk (1) bek. b) és f) pont)</td><td>A böngésző adatainak törléséig</td></tr>
+<tr><td>Munkamenet- és tervezőkulcsok (helyi tárhely): <code>oviKretaTheme</code>, <code>oviKretaDraft</code>, <code>oviKretaProfile</code>, <code>oviKretaPlansHistory</code>, <code>oviKreta_dailyCount</code></td><td>Világos/sötét mód, az űrlap ideiglenes vázlata, a tervező profilbeállításai, a korábbi tervek listája, a napi generálási számláló; a szerverhez nem jutnak el</td><td>Szerződés teljesítése és jogos érdek (GDPR 6. cikk (1) bek. b) és f) pont)</td><td>A böngésző adatainak törléséig (a napi számláló a nap végéig érvényes)</td></tr>
 <tr><td>Űrlapvázlat, profil és téma (helyi tárhely)</td><td>Az űrlap ideiglenes állapota, világos/sötét mód, a tervező beállításai; a szerverhez nem jutnak el</td><td>Szerződés teljesítése és jogos érdek (GDPR 6. cikk (1) bek. b) és f) pont)</td><td>A böngésző adatainak törléséig</td></tr>
 <tr class="legal-table-group"><th colspan="4">Statisztikai és teljesítmény (hozzájárulással)</th></tr>
 <tr><td><code>ovi_analytics_sid</code> (munkamenet-tárhely)</td><td>Névtelen, véletlen munkamenet-azonosító a belső látogatói útvonal és lemorzsolódás elemzéséhez; IP-címet és ujjlenyomatot nem tárolunk</td><td>Önkéntes hozzájárulás (GDPR 6. cikk (1) bek. a) pont)</td><td>A böngészőlap bezárásáig</td></tr>
@@ -142,7 +158,20 @@ ${PROCESSORS_LIST}
 <tr><td><code>_fbp</code>, <code>_fbc</code> (Meta Pixel, Meta Platforms Ireland Limited)</td><td>Konverziómérés (megtekintés, fizetés indítása, vásárlás)</td><td>Önkéntes hozzájárulás (GDPR 6. cikk (1) bek. a) pont)</td><td>Legfeljebb 90 nap</td></tr>
 <tr><td>Barion marketing események (Barion Payment Zrt.)</td><td>E-kereskedelmi események (tervezet megtekintése, kosár, fizetés indítása, vásárlás) továbbítása</td><td>Önkéntes hozzájárulás (GDPR 6. cikk (1) bek. a) pont)</td><td>A Barion Payment Zrt. tájékoztatója szerint</td></tr>
 </tbody></table></div>
-<p>A statisztikai és marketing célú adatkezelések kizárólag a hozzájárulásod után indulnak el; ennek hiányában sem a Google Analytics, sem a Meta Pixel szkriptje nem töltődik be, és a belső elemzés sem küld munkamenet-azonosítót.</p>`],
+<p>A statisztikai és marketing célú adatkezelések kizárólag a hozzájárulásod után indulnak el; ennek hiányában sem a Google Analytics, sem a Meta Pixel szkriptje nem töltődik be, és a belső elemzés sem küld munkamenet-azonosítót.</p>
+<h3>8. Adatcsoportok és megőrzési idők</h3>
+<div class="legal-table-wrap"><table class="legal-table">
+<thead><tr><th>Adatcsoport</th><th>Mit tárolunk</th><th>Megőrzési idő</th></tr></thead>
+<tbody>
+<tr><td>Felhasználói fiók (profiles)</td><td>E-mail cím, profilbeállítások, számlázási alapadatok, a fiókhoz kötött tervezetek</td><td>A fiók törléséig</td></tr>
+<tr><td>Törölt fiókok archívuma (deleted_accounts_archive)</td><td>A törölt fiók helyreállításához szükséges adatok</td><td>30 nap, utána végleges törlés</td></tr>
+<tr><td>Vendég tervezetek (documents)</td><td>A fiók nélkül generált tervezetek</td><td>30 nap (a megvásárolt, rendeléshez kötött tervezet a rendelés megőrzési idejéig marad letölthető)</td></tr>
+<tr><td>Rendelések és számlák (orders)</td><td>Név, számlázási adatok, e-mail cím, összeg, számlaszám, az ÁSZF-elfogadás és az elállási jogról való lemondás időpontja és verziója</td><td>8 év (Szt. 169. §), utána a személyes adatok anonimizálása</td></tr>
+<tr><td>Hírlevél és vendég hírlevél-feliratkozók (newsletter, newsletter_guests)</td><td>E-mail cím, a feliratkozás és leiratkozás ténye és időpontja</td><td>A leiratkozásig (a leiratkozás tényét igazolásul megőrizzük)</td></tr>
+<tr><td>Értékelések (reviews)</td><td>Az értékelés szövege, név (ha megadod), e-mail cím</td><td>A visszavonásig</td></tr>
+<tr><td>Rendszernapló (system_logs), beleértve a hozzájárulás-naplót (IP-cím, böngészőazonosító)</td><td>Technikai események, hibák, a vásárlási hozzájárulások igazolása</td><td>90 nap</td></tr>
+<tr><td>Belső elemzési események (analytics_events)</td><td>Névtelen munkamenet-azonosítóval összekötött oldalmegtekintések és funkcióhasználat (csak hozzájárulással)</td><td>14 hónap</td></tr>
+</tbody></table></div>`],
   imprint: ['Impresszum és partnerek', `
 <h3>Szolgáltató (üzemeltető)</h3>
 <ul>
@@ -150,7 +179,7 @@ ${PROCESSORS_LIST}
 <li>Székhely: {{COMPANY_ADDRESS}}</li>
 <li>{{COMPANY_REG}}</li>
 <li>Adószám: {{COMPANY_TAX_ID}}</li>
-<li>E-mail: {{SUPPORT_EMAIL}}</li>
+{{COMPANY_AUTHORITY_LINES}}<li>Kapcsolat (kizárólag e-mailben): {{SUPPORT_EMAIL}}</li>
 <li>Weboldal: ovitervezo.hu</li>
 </ul>
 <p>{{VAT_NOTE}}</p>
@@ -244,6 +273,12 @@ function loadRuntimeConfig() {
         config.barionPixelId = String(data.barionPixelId || '');
         if (data.tracking_config && typeof data.tracking_config === 'object') config.trackingConfig = { ...data.tracking_config };
         if (data.pricing && window.OviPricing && !window.OviPricing.setPricing(data.pricing)) console.error('A /api/config árai hiányosak vagy érvénytelenek:', data.pricing);
+        if (data.pricing && typeof data.pricing === 'object') config.pricing = { ...data.pricing };
+        if (typeof data.consent_version === 'string' && data.consent_version) {
+          config.consentVersion = data.consent_version;
+          window.__oviConsentVersion = data.consent_version;
+          if (window.OviConsent?.setVersion) window.OviConsent.setVersion(data.consent_version);
+        }
         if (data.announcement_bar && typeof data.announcement_bar === 'object') config.announcementBar = { enabled: data.announcement_bar.enabled === true, text: String(data.announcement_bar.text || '') };
         if (data.stripePublishableKey !== undefined) config.stripePublishableKey = data.stripePublishableKey;
         if (data.stripeTestMode !== undefined && config.company) config.company.stripeTestMode = data.stripeTestMode;
@@ -313,31 +348,166 @@ function renderLandingPrices() {
   });
 }
 
-function openLegalModal(key) {
-  const [title, items] = LEGAL_TEXTS[key];
-  document.getElementById('legalModalTitle').textContent = title;
+// ---------- Admin által szerkeszthető jogi szövegek (GET /api/public/legal) ----------
+
+const LEGAL_API_KEYS = { terms: 'terms', privacy: 'privacy', imprint: 'impressum', billing: 'payment' };
+const LEGAL_DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT', 'TEXTAREA', 'SELECT', 'BUTTON', 'INPUT', 'LINK', 'META', 'BASE', 'TITLE', 'HEAD', 'APPLET', 'FRAME', 'FRAMESET', 'AUDIO', 'VIDEO', 'CANVAS']);
+const LEGAL_ALLOWED_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'BR', 'HR', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'U', 'A', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'DIV', 'SPAN', 'BLOCKQUOTE', 'SMALL']);
+const LEGAL_FETCH_TIMEOUT_MS = 4000;
+
+function isSafeLegalHref(value) {
+  return /^(https?:|mailto:)/i.test(String(value || '').replace(/[\u0000-\u0020]/g, ''));
+}
+
+function isHttpsUrl(value) {
+  try { return new URL(String(value || '')).protocol === 'https:'; } catch (_error) { return false; }
+}
+
+function cleanLegalNode(source, target) {
+  for (const child of Array.from(source.childNodes)) {
+    if (child.nodeType === 3) { target.appendChild(document.createTextNode(child.nodeValue)); continue; }
+    if (child.nodeType !== 1) continue;
+    const tag = child.tagName.toUpperCase();
+    if (LEGAL_DROP_TAGS.has(tag)) continue;
+    if (!LEGAL_ALLOWED_TAGS.has(tag)) { cleanLegalNode(child, target); continue; }
+    const copy = document.createElement(tag.toLowerCase());
+    const klass = child.getAttribute('class');
+    if (klass && /^[\w\s-]+$/.test(klass)) copy.setAttribute('class', klass);
+    if (tag === 'A') {
+      const href = child.getAttribute('href');
+      if (isSafeLegalHref(href)) copy.setAttribute('href', href.trim());
+      if (child.getAttribute('target') === '_blank') copy.setAttribute('target', '_blank');
+      copy.setAttribute('rel', 'noopener noreferrer');
+    }
+    if (tag === 'TD' || tag === 'TH') {
+      for (const name of ['colspan', 'rowspan']) {
+        const value = child.getAttribute(name);
+        if (/^\d{1,2}$/.test(value || '')) copy.setAttribute(name, value);
+      }
+    }
+    cleanLegalNode(child, copy);
+    target.appendChild(copy);
+  }
+}
+
+// Védelem mélységben: a szerver is tisztít, a böngésző a megjelenítés előtt még egyszer, engedélyezőlistás DOM-építéssel (a bemenet soha nem kerül közvetlenül az oldalba).
+function sanitizeLegalHtml(html) {
+  const parsed = new DOMParser().parseFromString(`<body>${String(html || '')}</body>`, 'text/html');
+  const container = document.createElement('div');
+  cleanLegalNode(parsed.body, container);
+  return container.innerHTML;
+}
+
+function loadPublicLegal() {
+  if (window.__publicLegalPromise) return window.__publicLegalPromise;
+  window.__publicLegal = undefined;
+  const fail = (reason) => {
+    console.warn(`A jogi szövegek API nem érhető el, a beépített szövegek jelennek meg: ${reason}`);
+    window.__publicLegal = null;
+    return null;
+  };
+  if (typeof fetch !== 'function') {
+    window.__publicLegalPromise = Promise.resolve(fail('a fetch nem támogatott'));
+    return window.__publicLegalPromise;
+  }
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), LEGAL_FETCH_TIMEOUT_MS) : null;
+  window.__publicLegalPromise = fetch(`${siteApiBaseUrl()}/api/public/legal`, controller ? { signal: controller.signal } : undefined)
+    .then(async (response) => {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || typeof data.documents !== 'object') throw new Error(data.error || `HTTP ${response.status}`);
+      window.__publicLegal = data;
+      if (typeof data.consent_version === 'string' && data.consent_version && !window.__oviConsentVersion) {
+        window.__oviConsentVersion = data.consent_version;
+        if (window.OviConsent?.setVersion) window.OviConsent.setVersion(data.consent_version);
+      }
+      return data;
+    })
+    .catch((error) => fail(error.message))
+    .finally(() => { if (timer) clearTimeout(timer); });
+  return window.__publicLegalPromise;
+}
+
+function legalPlaceholderValues() {
   const company = getCompany();
   const reg = `${company.regLabel}: ${company.regNo}${company.court ? ` (${company.court})` : ''}`;
   const pricing = window.OviPricing;
+  const configured = window.APP_CONFIG?.pricing;
   const money = (tier) => {
-    const value = pricing?.prices?.[tier];
-    if (value === undefined) {
-      console.error('Az ÁSZF díjszabása nem tölthető ki: az árak nem érkeztek meg a /api/config végpontról.');
-      return '[ár nem elérhető, kérjük, frissítsd az oldalt]';
-    }
-    return pricing.formatHuf(value);
-  };
-  const values = {
-    SUPPORT_EMAIL: company.email,
-    COMPANY_NAME: company.name,
-    COMPANY_ADDRESS: company.address,
-    COMPANY_TAX_ID: company.taxId,
-    COMPANY_REG: reg,
-    VAT_NOTE: company.vatNote
+    if (pricing?.prices?.[tier] !== undefined) return pricing.formatHuf(pricing.prices[tier]);
+    const value = Number(configured?.[tier]);
+    if (Number.isInteger(value) && value >= 0) return `${String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} Ft`;
+    console.warn('A jogi szöveg díjszabása nem tölthető ki: az árak nem érkeztek meg a /api/config végpontról.');
+    return 'az aktuális ár a tervezőben látható';
   };
   const priceTokens = { PRICE_DAILY: 'daily', PRICE_WEEKLY_SUMMARY: 'weekly_summary', PRICE_WEEKLY_EXTRA_DAY: 'weekly_extra_day', PRICE_ACADEMIC_DAILY: 'academic_daily', PRICE_ACADEMIC_WEEKLY: 'academic_weekly' };
-  document.getElementById('legalModalBody').innerHTML = items.replace(/\{\{([A-Z_]+)\}\}/g, (_m, key) => siteEscapeHtml(priceTokens[key] ? money(priceTokens[key]) : (values[key] ?? '')));
+  const authorityLines = String(company.authority || '').split('\n').map((line) => line.trim()).filter(Boolean);
+  return {
+    values: {
+      SUPPORT_EMAIL: company.email,
+      COMPANY_NAME: company.name,
+      COMPANY_ADDRESS: company.address,
+      COMPANY_TAX_ID: company.taxId,
+      COMPANY_REG: reg,
+      VAT_NOTE: company.vatNote
+    },
+    priceTokens,
+    money,
+    authorityHtml: authorityLines.map((line) => `<li>${siteEscapeHtml(line)}</li>\n`).join('')
+  };
+}
+
+// A helyőrzők értékei escape-eltek; az ismeretlen helyőrző üres marad, nyers {{...}} nem kerül ki.
+function resolveLegalPlaceholders(html) {
+  const { values, priceTokens, money, authorityHtml } = legalPlaceholderValues();
+  return String(html).replace(/\{\{([A-Z_]+)\}\}/g, (_m, token) => {
+    if (token === 'COMPANY_AUTHORITY_LINES') return authorityHtml;
+    return siteEscapeHtml(priceTokens[token] ? money(priceTokens[token]) : (values[token] ?? ''));
+  });
+}
+
+function renderLegalModal(key, data) {
+  const [title, items] = LEGAL_TEXTS[key];
+  const body = document.getElementById('legalModalBody');
+  document.getElementById('legalModalTitle').textContent = title;
+  const doc = data?.documents?.[LEGAL_API_KEYS[key]];
+  if (doc?.mode === 'custom_html' && typeof doc.html === 'string' && doc.html.trim()) {
+    body.innerHTML = sanitizeLegalHtml(resolveLegalPlaceholders(doc.html));
+  } else if (doc?.mode === 'iframe_url' && isHttpsUrl(doc.iframe_url)) {
+    const frame = document.createElement('iframe');
+    frame.className = 'legal-frame';
+    frame.src = doc.iframe_url;
+    frame.title = title;
+    frame.setAttribute('sandbox', 'allow-same-origin allow-popups');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.loading = 'lazy';
+    frame.style.cssText = 'width:100%;height:70vh;border:0;';
+    const link = document.createElement('a');
+    link.href = doc.iframe_url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Megnyitás új lapon';
+    const note = document.createElement('p');
+    note.append(link);
+    body.replaceChildren(frame, note);
+  } else {
+    body.innerHTML = resolveLegalPlaceholders(items);
+  }
   openModal('legalModal');
+}
+
+// Alapértelmezett mód vagy elérhetetlen API esetén a beépített szöveg jelenik meg; az API-választ oldalanként egyszer kérjük le.
+function openLegalModal(key) {
+  if (!LEGAL_TEXTS[key]) return Promise.resolve();
+  const pending = loadPublicLegal();
+  if (window.__publicLegal !== undefined) {
+    renderLegalModal(key, window.__publicLegal);
+    return Promise.resolve();
+  }
+  document.getElementById('legalModalTitle').textContent = LEGAL_TEXTS[key][0];
+  document.getElementById('legalModalBody').textContent = 'Betöltés…';
+  openModal('legalModal');
+  return pending.then((data) => renderLegalModal(key, data));
 }
 
 // ---------- „Pedagógusok mondták rólunk”: az adatbázisból érkező, jóváhagyott vélemények ----------
@@ -507,7 +677,7 @@ if (typeof window !== 'undefined') {
   window.getLockedMeta = getLockedMeta;
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { formatExtentSummary, getLockedMeta, LEGAL_TEXTS, reviewMonogram, reviewRelativeTime, renderReviews };
+  module.exports = { formatExtentSummary, getLockedMeta, LEGAL_TEXTS, sanitizeLegalHtml, resolveLegalPlaceholders, reviewMonogram, reviewRelativeTime, renderReviews };
 }
 
 function initPage() {

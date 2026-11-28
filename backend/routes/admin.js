@@ -156,7 +156,8 @@ async function sendOrderMail(req, { requireInvoice, templateId, withPlan = false
       title: order.title,
       planMode: order.planMode,
       documentId: order.documentId || order.orderNumber,
-      templateId
+      templateId,
+      consent: order.consent || undefined
     });
   } catch (error) {
     if (error.status && error.status < 500) throw new admin.AdminError(error.message, error.status);

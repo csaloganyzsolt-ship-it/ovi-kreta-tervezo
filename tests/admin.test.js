@@ -2130,7 +2130,7 @@ const HID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 test('isRestorableKey covers every restorable setting and the theme keys, nothing else', () => {
   const auditLog = require('../backend/services/auditLog');
-  const expected = ['planner_config', 'pricing', 'ai_config', 'maintenance_mode', 'daily_generation_cap', 'announcement_bar', 'external_links', 'billing_profile', 'payment_provider', 'notification_email', 'billing_notification_email', 'error_notification_email', 'tracking_config'];
+  const expected = ['planner_config', 'pricing', 'ai_config', 'maintenance_mode', 'daily_generation_cap', 'announcement_bar', 'external_links', 'billing_profile', 'payment_provider', 'notification_email', 'billing_notification_email', 'error_notification_email', 'tracking_config', 'legal_documents', 'consent_version'];
   assert.deepEqual([...auditLog.RESTORABLE_SETTING_KEYS].sort(), [...expected].sort());
   for (const key of expected) assert.equal(auditLog.isRestorableKey(key), true, key);
   assert.equal(auditLog.isRestorableKey('theme_suggestion:abc'), true);

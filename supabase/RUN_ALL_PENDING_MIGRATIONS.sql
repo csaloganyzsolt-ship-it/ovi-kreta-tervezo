@@ -715,3 +715,12 @@ alter table public.analytics_events drop constraint if exists analytics_events_s
 alter table public.analytics_events add constraint analytics_events_session_id_check check (session_id is null or session_id ~ '^[A-Za-z0-9_-]{16,64}$') not valid;
 
 create index if not exists idx_analytics_events_session on public.analytics_events (session_id, created_at);
+
+-- >>>>>>>>>> 20261209090000_orders_consent.sql
+-- Rendelésenkénti hozzájárulás-rögzítés (ÁSZF elfogadás, elállási jogról való lemondás) + megőrzési takarítás jogosultsága.
+alter table public.orders add column if not exists terms_accepted_at timestamptz;
+alter table public.orders add column if not exists digital_waiver_accepted_at timestamptz;
+alter table public.orders add column if not exists consent_version text;
+
+grant delete on public.system_logs to service_role;
+grant delete on public.analytics_events to service_role;

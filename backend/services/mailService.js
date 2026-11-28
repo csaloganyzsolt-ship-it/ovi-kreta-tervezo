@@ -275,14 +275,41 @@ async function sendAdminNotification({ customer, plan, orderNumber, invoiceNumbe
   return { sent: true };
 }
 
+// A tartós adathordozón küldött visszaigazolás az elállási jogról való lemondásról (45/2014. (II. 26.) Korm. rendelet 18. § és 29. § (1) m)).
+// A nyilatkozat időpontja és a hozzájárulási verzió a rendelésen rögzített érték; hiányában csak a tartalmi megerősítés szerepel.
+function formatBudapestTime(iso) {
+  const date = new Date(iso);
+  if (!iso || Number.isNaN(date.getTime())) return '';
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('hu-HU', { timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.year}. ${parts.month}. ${parts.day}. ${parts.hour}:${parts.minute}`;
+}
+
+function durableMediumBlock(consent) {
+  const when = formatBudapestTime(consent?.digitalWaiverAcceptedAt || consent?.termsAcceptedAt);
+  const version = String(consent?.consentVersion || '').trim();
+  const statement = 'A megrendeléskor Ön elfogadta az Általános Szerződési Feltételeket és az Adatkezelési tájékoztatót, kifejezetten kérte a digitális tartalom azonnali teljesítését, és tudomásul vette, hogy ezzel elveszíti a 14 napos elállási jogát (a fogyasztó és a vállalkozás közötti szerződések részletes szabályairól szóló 45/2014. (II. 26.) Korm. rendelet 18. §-a és 29. § (1) bekezdés m) pontja).';
+  const details = [when ? `A nyilatkozat időpontja: ${when} (Europe/Budapest)` : '', version ? `Hozzájárulási verzió: ${version}` : ''].filter(Boolean).join(' | ');
+  const text = `\n\nVisszaigazolás tartós adathordozón\n${statement}${details ? `\n${details}` : ''}`;
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto 24px;"><tr><td style="padding:14px 18px;background:#f4fbf7;border:1px solid #cfe8da;border-left:4px solid #3fae84;border-radius:12px;font-size:13px;line-height:1.55;color:#4a5953;">
+<strong style="color:#1f5f52;">Visszaigazolás tartós adathordozón</strong><br>${escapeHtml(statement)}${details ? `<br><span style="color:#2d3b36;">${escapeHtml(details)}</span>` : ''}
+</td></tr></table>`;
+  return { text, html };
+}
+
+function appendDurableBlock(html, block) {
+  const index = html.toLowerCase().lastIndexOf('</body>');
+  return index === -1 ? `${html}${block}` : `${html.slice(0, index)}${block}${html.slice(index)}`;
+}
+
 // Egyetlen levél: a megvásárolt tervezet fájljai és a számla PDF együtt. Ha nincs tervezet-melléklet (csak számla), az invoice_only sablon (vagy a megadott egyedi sablon) megy ki.
-async function sendPurchaseEmail({ to, plan, attachments, invoicePdf, invoiceName, invoiceNumber, title, orderNumber, planMode, documentId, templateId }, deps = {}) {
+async function sendPurchaseEmail({ to, plan, attachments, invoicePdf, invoiceName, invoiceNumber, title, orderNumber, planMode, documentId, templateId, consent }, deps = {}) {
   const env = deps.env || process.env;
   const support = supportEmail(env);
   const invoiceOnly = Boolean(invoicePdf) && !(Array.isArray(attachments) && attachments.length);
   const activeTemplateId = invoiceOnly ? (templateId || 'invoice_only') : 'payment_success';
   const built = buildEmailContent({ planLabel: planLabelOf(plan), withInvoice: Boolean(invoicePdf), title, orderNumber, to, hasZip: hasZipAttachment(attachments), planMode, documentId, invoiceOnly }, env);
-  const { text } = built;
+  const durable = durableMediumBlock(consent);
+  const text = `${built.text}${durable.text}`;
   let { html } = built;
   let subject = invoiceOnly
     ? `Számlája elkészült – OviTervező (${invoiceNumber || orderNumber || 'számla'})`
@@ -331,6 +358,7 @@ async function sendPurchaseEmail({ to, plan, attachments, invoicePdf, invoiceNam
     console.error(`[mail] Az e-mail sablon betöltése sikertelen, a beépített levél megy ki: ${error.message}`);
   }
   const transport = createTransport(env, deps);
+  html = appendDurableBlock(html, durable.html);
   return transport.sendMail({
     from: env.MAIL_FROM || `OviTervező <${support}>`,
     to,
@@ -514,6 +542,7 @@ module.exports = {
   isConfigured,
   sanitizeAttachments,
   sendPurchaseEmail,
+  durableMediumBlock,
   feedbackSecret,
   createFeedbackSignature,
   verifyFeedbackSignature,

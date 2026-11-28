@@ -22,7 +22,8 @@ const CONTENT_SECURITY_POLICY = [
   "script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://challenges.cloudflare.com https://js.stripe.com https://pixel.barion.com https://www.googletagmanager.com https://connect.facebook.net",
   "style-src 'self' 'unsafe-inline'",
   `connect-src 'self' https://*.onrender.com ${SUPABASE_PUBLIC_URL} https://challenges.cloudflare.com https://api.stripe.com https://pixel.barion.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.facebook.com https://connect.facebook.net`,
-  'frame-src https://challenges.cloudflare.com https://checkout.stripe.com https://pixel.barion.com',
+  // frame-src https:: a későbbi, admin által beállított külső jogi szolgáltatói (iframe_url mód) dokumentumok miatt bármely HTTPS keret engedélyezett; az iframe sandbox attribútummal fut, szkript nélkül.
+  'frame-src https://challenges.cloudflare.com https://checkout.stripe.com https://pixel.barion.com https:',
   "img-src 'self' data: blob: https://pixel.barion.com https://www.googletagmanager.com https://*.google-analytics.com https://www.facebook.com",
   "object-src 'none'",
   "base-uri 'self'",
@@ -39,6 +40,7 @@ const BILLING_PROFILES = Object.freeze({
     regLabel: 'EV nyilvántartási szám',
     regNo: '51507048',
     court: '',
+    authority: 'Nyilvántartó hatóság: Nemzeti Adó- és Vámhivatal (NAV) – Egyéni Vállalkozók Nyilvántartása\nIlletékes kamara: Győr-Moson-Sopron Vármegyei Kereskedelmi és Iparkamara (GYMSKIK)',
     address: '9153 Öttevény, Kossuth Lajos utca 26.',
     vatRate: 'AAM',
     vatNote: 'Alanyi adómentes (AAM) értékesítés, az árak 0 Ft ÁFÁ-t tartalmaznak.',
@@ -51,6 +53,7 @@ const BILLING_PROFILES = Object.freeze({
     regLabel: 'Cégjegyzékszám',
     regNo: '08 09 031727',
     court: 'Győri Törvényszék Cégbírósága',
+    authority: 'Cégbíróság: Győri Törvényszék Cégbírósága',
     address: '9153 Öttevény, Arany János utca 10.',
     vatRate: '27',
     vatNote: 'Az árak magyar forintban (HUF) értendők, és tartalmazzák a 27%-os általános forgalmi adót (ÁFA).',
@@ -73,8 +76,8 @@ function getBillingProfile(env = process.env, type) {
 
 // A frontendnek átadott (nem titkos) cégadatok; a build scriptek és a /config.js is ezt használja.
 function publicCompany(env = process.env, profileType) {
-  const { type, name, taxId, regLabel, regNo, court, address, vatNote } = getBillingProfile(env, profileType);
-  return { type, name, taxId, regLabel, regNo, court, address, vatNote };
+  const { type, name, taxId, regLabel, regNo, court, authority, address, vatNote } = getBillingProfile(env, profileType);
+  return { type, name, taxId, regLabel, regNo, court, authority, address, vatNote };
 }
 
 // A statikus HTML az ev profil nevét tartalmazza (JSON-LD, lábléc tartalék); kft profilnál a build ezt cseréli.

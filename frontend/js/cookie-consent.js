@@ -5,7 +5,8 @@
   'use strict';
 
   const STORAGE_KEY = 'ovi_cookie_consent';
-  const CONSENT_VERSION = '2026-11-29';
+  const CONSENT_VERSION = '2026-11-30';
+  const CONSENT_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
   const ANALYTICS_SESSION_KEY = 'ovi_analytics_sid';
   const EVENT_NAME = 'ovi:consent-changed';
   const CATEGORIES = ['necessary', 'analytics', 'marketing'];
@@ -15,15 +16,27 @@
   let banner = null;
   let lastFocus = null;
 
+  // A hatályos verzió az Adminban beállított érték (/api/config vagy /api/public/legal); amíg az nem érkezett meg, a beépített állandó.
+  function effectiveVersion() {
+    const dynamic = root.__oviConsentVersion;
+    return typeof dynamic === 'string' && dynamic ? dynamic : CONSENT_VERSION;
+  }
+
+  // Érvényes a döntés, ha a verziója a hatályos verzió, és a rögzítés (ts) legfeljebb 365 napos; hiányzó vagy hibás ts lejártnak számít.
+  function validConsent(parsed) {
+    if (!parsed || parsed.version !== effectiveVersion() || typeof parsed.analytics !== 'boolean' || typeof parsed.marketing !== 'boolean') return null;
+    const decidedAt = Date.parse(String(parsed.ts || ''));
+    if (Number.isNaN(decidedAt) || Date.now() - decidedAt > CONSENT_MAX_AGE_MS) return null;
+    return { version: parsed.version, necessary: true, analytics: parsed.analytics, marketing: parsed.marketing, ts: String(parsed.ts) };
+  }
+
   // Tárolás nélkül (pl. tiltott localStorage) a döntés csak az oldal élettartamára érvényes; ilyenkor a banner a következő oldalon újra megjelenik.
   function readStored() {
     let raw = null;
-    try { raw = root.localStorage.getItem(STORAGE_KEY); } catch (_error) { return memoryConsent; }
+    try { raw = root.localStorage.getItem(STORAGE_KEY); } catch (_error) { return validConsent(memoryConsent); }
     if (!raw) return null;
     try {
-      const parsed = JSON.parse(raw);
-      if (!parsed || parsed.version !== CONSENT_VERSION || typeof parsed.analytics !== 'boolean' || typeof parsed.marketing !== 'boolean') return null;
-      return { version: parsed.version, necessary: true, analytics: parsed.analytics, marketing: parsed.marketing, ts: String(parsed.ts || '') };
+      return validConsent(JSON.parse(raw));
     } catch (_error) {
       return null;
     }
@@ -77,7 +90,7 @@
 
   function save(choices = {}) {
     const previous = get();
-    const consent = { version: CONSENT_VERSION, necessary: true, analytics: choices.analytics === true, marketing: choices.marketing === true, ts: new Date().toISOString() };
+    const consent = { version: effectiveVersion(), necessary: true, analytics: choices.analytics === true, marketing: choices.marketing === true, ts: new Date().toISOString() };
     memoryConsent = consent;
     try { root.localStorage.setItem(STORAGE_KEY, JSON.stringify(consent)); } catch (error) { console.warn('A süti-hozzájárulás nem menthető a böngészőben:', error); }
     if (!consent.analytics) cleanup('analytics');
@@ -213,6 +226,22 @@
     }
   }
 
+  // Az Adminban módosított verzió később is megérkezhet: ha a tárolt döntés ezzel érvénytelenné válik, a nyomkövetők leállnak (minden nem szükséges kategória nem), és a banner újra megjelenik.
+  function setVersion(version) {
+    const next = String(version || '').trim();
+    if (!next || next === root.__oviConsentVersion) return;
+    const before = get();
+    root.__oviConsentVersion = next;
+    if (before && !get()) {
+      const revoked = { version: next, necessary: true, analytics: false, marketing: false, ts: '' };
+      for (const callback of listeners.slice()) {
+        try { callback(revoked, before); } catch (error) { console.error('Süti-hozzájárulás figyelő hiba:', error); }
+      }
+      root.document.dispatchEvent(new root.CustomEvent(EVENT_NAME, { detail: { consent: revoked, previous: before } }));
+    }
+    if (!get() && !banner) open();
+  }
+
   function init() {
     if (!get()) open();
     root.document.addEventListener('click', (event) => {
@@ -221,7 +250,7 @@
     });
   }
 
-  root.OviConsent = { get, has, onChange, open, acceptAll, acceptNecessary, save, CONSENT_VERSION, STORAGE_KEY, ANALYTICS_SESSION_KEY, EVENT_NAME, CATEGORIES };
+  root.OviConsent = { get, has, onChange, open, acceptAll, acceptNecessary, save, setVersion, effectiveVersion, CONSENT_VERSION, STORAGE_KEY, ANALYTICS_SESSION_KEY, EVENT_NAME, CATEGORIES };
 
   if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', init);
   else init();

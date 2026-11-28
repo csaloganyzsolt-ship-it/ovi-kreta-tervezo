@@ -25,6 +25,7 @@
     "jszip": "^3.10.1",
     "nodemailer": "^10.4.0",
     "pdfmake": "^0.2.23",
+    "sanitize-html": "^2.18.2",
     "stripe": "^17.7.0"
   },
   "devDependencies": {

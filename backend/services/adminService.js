@@ -351,6 +351,8 @@ const SETTING_LABELS = {
   error_notification_email: 'Hibaértesítési e-mail',
   billing_profile: 'Számlázási profil',
   payment_provider: 'Fizetési szolgáltató',
+  legal_documents: 'Jogi szövegek (ÁSZF / GDPR)',
+  consent_version: 'Hozzájárulási verzió',
   seasonal_hints: 'Szezonális ötletek',
   invoice_e_invoice: 'E-számla kapcsoló',
   planner_config: 'Tervező űrlap (szövegek és opciók)'

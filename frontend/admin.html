@@ -687,6 +687,7 @@
               <button type="button" role="tab" class="profile-tab" id="subTabBilling" data-settings-tab="billing" aria-selected="false">Számlázás &amp; fizetés</button>
               <button type="button" role="tab" class="profile-tab" id="subTabLinks" data-settings-tab="links" aria-selected="false">Külső linkek</button>
               <button type="button" role="tab" class="profile-tab" id="subTabTracking" data-settings-tab="tracking" aria-selected="false">Analitika &amp; Pixelek</button>
+              <button type="button" role="tab" class="profile-tab" id="subTabLegal" data-settings-tab="legal" aria-selected="false">Jogi szövegek (ÁSZF / GDPR)</button>
               <button type="button" role="tab" class="profile-tab" id="subTabEmail" data-settings-tab="email" aria-selected="false">E-mail Sablonok</button>
             </div>
 
@@ -858,6 +859,52 @@
               </form>
             </div>
 
+            <div id="settingsLegal" data-settings-panel="legal" hidden>
+              <form class="profile-form" id="legalForm" novalidate>
+                <p class="profile-hint span-2">Az ÁSZF, az Adatkezelési tájékoztató, az Impresszum és a Fizetési tájékoztató itt cserélhető kódmódosítás nélkül (pl. jogász vagy jogi szolgáltató HTML-jére). Alapértelmezetten a beépített szöveg látszik. A mentett HTML-t a szerver tisztítja (script, eseménykezelők, iframe stb. törlődnek); a {{COMPANY_NAME}}, {{COMPANY_ADDRESS}}, {{COMPANY_REG}}, {{COMPANY_TAX_ID}}, {{SUPPORT_EMAIL}}, {{VAT_NOTE}} és {{PRICE_*}} helyőrzők kitöltődnek.</p>
+                <div><label for="legalDocSelect">Dokumentum</label>
+                  <select id="legalDocSelect">
+                    <option value="terms">ÁSZF</option>
+                    <option value="privacy">Adatkezelési tájékoztató (GDPR)</option>
+                    <option value="impressum">Impresszum és partnerek</option>
+                    <option value="payment">Fizetési és számlázási tájékoztató</option>
+                  </select>
+                  <small class="profile-hint" id="legalUpdatedAt"></small></div>
+                <div><label for="legalMode">Megjelenítés módja</label>
+                  <select id="legalMode">
+                    <option value="default">Alapértelmezett (beépített)</option>
+                    <option value="custom_html">Egyedi HTML szöveg</option>
+                    <option value="iframe_url">Külső jogi szolgáltató (HTTPS iframe URL)</option>
+                  </select></div>
+                <div class="span-2" id="legalHtmlWrap" hidden>
+                  <label for="legalHtml">Egyedi HTML (legfeljebb 200 000 karakter)</label>
+                  <textarea id="legalHtml" rows="16" maxlength="200000" spellcheck="false"></textarea>
+                  <div class="profile-actions">
+                    <button type="button" class="profile-btn" id="legalCopyDefault">Beépített szöveg bemásolása szerkesztésre</button>
+                    <button type="button" class="profile-btn" id="legalPreviewBtn">Előnézet</button>
+                  </div>
+                  <div id="legalPreview" class="legal-preview" hidden></div>
+                </div>
+                <div class="span-2" id="legalIframeWrap" hidden>
+                  <label for="legalIframeUrl">Iframe URL (csak https://)</label>
+                  <input id="legalIframeUrl" type="url" maxlength="500" autocomplete="off" placeholder="https://" />
+                  <small class="profile-hint">Az oldal ezt sandbox keretben (szkript nélkül) jeleníti meg, mellette „Megnyitás új lapon” hivatkozással.</small>
+                </div>
+                <div class="span-2"><label for="setConsentVersion">Hozzájárulási verzió (consent_version)</label>
+                  <input id="setConsentVersion" type="text" maxlength="32" autocomplete="off" placeholder="pl. 2026-11-30" />
+                  <small class="profile-hint" id="consentEffective"></small>
+                  <div class="profile-actions"><button type="button" class="profile-btn" id="consentToday">Mai dátum beállítása új verzióként</button></div>
+                  <small class="profile-hint">Új verzió esetén a látogatók süti-hozzájárulása újra megkérdezésre kerül, a rendelésekre pedig az új verzió kerül rögzítésre. Üresen hagyva a kódbeli alapérték él.</small></div>
+                <div class="profile-actions">
+                  <button type="submit" class="profile-btn primary" id="legalSave">Mentés</button>
+                  <button type="button" class="profile-btn" data-history-key="legal_documents" id="legalHistory">Dokumentumok előzményei</button>
+                  <button type="button" class="profile-btn" data-history-key="consent_version" id="consentHistory">Verzió előzményei</button>
+                  <span class="profile-status" id="legalStatus" role="status" hidden></span>
+                  <span class="profile-error" id="legalError" role="alert" hidden></span>
+                </div>
+              </form>
+            </div>
+
             <dialog class="admin-dialog admin-history-dialog" id="historyDialog" aria-labelledby="historyTitle">
               <h3 id="historyTitle">Előzmények</h3>
               <div class="profile-field">
@@ -875,6 +922,8 @@
                   <option value="maintenance_mode">Karbantartás mód</option>
                   <option value="billing_profile">Számlázási profil (EV / Kft.)</option>
                   <option value="payment_provider">Fizetési szolgáltató (Barion / Stripe)</option>
+                  <option value="legal_documents">Jogi szövegek (ÁSZF / GDPR)</option>
+                  <option value="consent_version">Hozzájárulási verzió</option>
                 </select>
               </div>
               <p class="profile-error" id="historyError" role="alert" hidden></p>

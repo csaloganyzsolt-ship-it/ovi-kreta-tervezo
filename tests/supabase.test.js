@@ -277,10 +277,15 @@ test('a 100% coupon unlocks the plan, skips Stripe and invoicing and logs one re
   assert.equal(document.data.meta.coupon_session.id, data.sessionId);
   assert.equal(client.tables.orders.length, 1);
   assert.deepEqual(
-    { ...client.tables.orders[0], created_at: undefined, updated_at: undefined, paid_at: undefined, delivery_count: undefined },
-    { created_at: undefined, updated_at: undefined, paid_at: undefined, delivery_count: undefined, session_id: data.sessionId, order_number: client.tables.orders[0].order_number, user_email: 'vevo@example.com', document_id: id, plan_mode: 'standard', plan_key: 'daily', amount: 0, coupon_code: 'OVI100', payment_method: 'Kupon', status: 'paid',
-      meta: { planKind: 'daily', planMode: 'standard', weeklyScope: null, selectedDays: [], selectedDayCount: 0, priceComponents: { base: 390, extraPerDay: 0, days: 0 } } }
+    { ...client.tables.orders[0], created_at: undefined, updated_at: undefined, paid_at: undefined, delivery_count: undefined, terms_accepted_at: undefined, digital_waiver_accepted_at: undefined, consent_version: undefined, meta: { ...client.tables.orders[0].meta, consent: undefined } },
+    { created_at: undefined, updated_at: undefined, paid_at: undefined, delivery_count: undefined, terms_accepted_at: undefined, digital_waiver_accepted_at: undefined, consent_version: undefined, session_id: data.sessionId, order_number: client.tables.orders[0].order_number, user_email: 'vevo@example.com', document_id: id, plan_mode: 'standard', plan_key: 'daily', amount: 0, coupon_code: 'OVI100', payment_method: 'Kupon', status: 'paid',
+      meta: { planKind: 'daily', planMode: 'standard', weeklyScope: null, selectedDays: [], selectedDayCount: 0, priceComponents: { base: 390, extraPerDay: 0, days: 0 }, consent: undefined } }
   );
+  const couponOrder = client.tables.orders[0];
+  assert.match(couponOrder.terms_accepted_at, /^\d{4}-\d{2}-\d{2}T.*Z$/);
+  assert.equal(couponOrder.digital_waiver_accepted_at, couponOrder.terms_accepted_at);
+  assert.match(couponOrder.consent_version, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(couponOrder.meta.consent.consentVersion, couponOrder.consent_version);
 
   // max_uses=1 már elfogyott, de ugyanaz a terv ugyanazt a munkamenetet kapja, és nem kerül második sor a statisztikába.
   const again = await (await post(base, '/api/apply-coupon', applyBody(id, { code: 'OVI100' }))).json();
