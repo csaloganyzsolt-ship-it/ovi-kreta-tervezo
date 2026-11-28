@@ -718,8 +718,8 @@ test('the auth modal offers login and registration tabs, validates the password 
   assert.equal(text(window, 'authModalTitle'), 'Bejelentkezés');
   assert.equal(visible(window, 'authNameField'), false);
   assert.equal(visible(window, 'authForgot'), true);
-  assert.equal(document.getElementById('authGoogle').disabled, true, 'a Google belépés még nincs beállítva');
-  assert.ok(text(window, 'authGoogleSoon').includes('Hamarosan'));
+  assert.equal(document.getElementById('authGoogle').disabled, false);
+  assert.ok(text(window, 'authGoogle').includes('Folytatás Google-fiókkal'));
 
   // Hibás e-mail és hiányzó jelszó: nem megy ki hívás.
   document.getElementById('authEmail').value = 'nem-email';
@@ -812,8 +812,8 @@ test('forgot password sends a reset link and a recovery session opens the new-pa
   assert.equal(document.getElementById('authModal').classList.contains('open'), false);
 });
 
-test('the Google login button becomes active only when the provider is enabled in the config', async (t) => {
-  const { window, state } = await loadPage(t, { withSupabase: true, config: { googleAuthEnabled: true } });
+test('the Google login button starts OAuth with the current page as redirect and no captcha', async (t) => {
+  const { window, state } = await loadPage(t, { withSupabase: true, config: { turnstileSiteKey: '' } });
   const google = window.document.getElementById('authGoogle');
   assert.equal(google.disabled, false);
   window.document.getElementById('authBtn').click();
@@ -1684,4 +1684,11 @@ test('Turnstile: the token is sent once, reset only after the Supabase request, 
   await tick();
   assert.equal(state.logins.length, 1);
   assert.match(text(window, 'authError'), /biztonsági ellenőrzést/);
+});
+
+test('a Google-s migráció a name kulcsból is kitölti a profil nevét, és bekerül a gyűjtőfájlba', () => {
+  const root = require('node:path').join(__dirname, '..', 'supabase');
+  const sql = fs.readFileSync(require('node:path').join(root, 'migrations', '20261210090000_google_oauth_profile.sql'), 'utf8');
+  assert.match(sql, /raw_user_meta_data ->> 'name'/);
+  assert.match(fs.readFileSync(require('node:path').join(root, 'RUN_ALL_PENDING_MIGRATIONS.sql'), 'utf8'), /-- >>>>>>>>>> 20261210090000_google_oauth_profile\.sql/);
 });

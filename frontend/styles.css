@@ -2238,7 +2238,7 @@ html[data-theme="dark"] .auth-link { color: var(--primary); }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1 1 0; height: 1px; background: var(--border); }
 .auth-google { width: 100%; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 18px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 .auth-google:disabled { opacity: 0.7; cursor: not-allowed; }
-.auth-soon { padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 700; }
+.auth-google-icon { flex: none; }
 .auth-captcha { margin: 12px 0; min-height: 65px; }
 .modal-box.auth-box label.consent { align-items: flex-start; line-height: 1.5; font-size: .9rem; font-weight: 400; }
 .modal-box.auth-box label.consent input { flex: 0 0 auto; width: 20px; height: 20px; margin: 2px 0 0; }

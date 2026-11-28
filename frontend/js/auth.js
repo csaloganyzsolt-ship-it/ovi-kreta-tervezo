@@ -1,4 +1,4 @@
-// Opcionális felhasználói fiók (Supabase Auth: e-mail + jelszó, jelszó-visszaállítás, előkészített Google belépés).
+// Opcionális felhasználói fiók (Supabase Auth: e-mail + jelszó, jelszó-visszaállítás, Google belépés).
 // Klasszikus script (nem ES modul). Vendég módban (nincs belépés, vagy hiányzik a kulcs/könyvtár) semmi nem változik: a gomb rejtve marad.
 (function () {
   'use strict';
@@ -305,27 +305,45 @@
     event.currentTarget.setAttribute('aria-label', visible ? 'Jelszó elrejtése' : 'Jelszó megjelenítése');
   });
 
-  // A Google belépés előkészítve: amíg a szolgáltató nincs beállítva (googleAuthEnabled), a gomb inaktív és "Hamarosan" jelzést kap.
+  // Google belépés (Supabase OAuth). Külső átirányítás, ezért itt nincs Turnstile-token; a visszatérés ugyanarra az oldalra történik.
   const googleButton = byId('authGoogle');
-  if (googleButton && config.googleAuthEnabled === true) {
-    googleButton.disabled = false;
-    googleButton.removeAttribute('aria-disabled');
-    byId('authGoogleSoon')?.setAttribute('hidden', '');
-    googleButton.addEventListener('click', async () => {
-      clearMessages();
-      try {
-        const { error } = await state.client.auth.signInWithOAuth({
-          provider: 'google',
-          options: { redirectTo: `${window.location.origin}/tervezo.html` }
-        });
-        if (error) throw error;
-      } catch (error) {
-        setMessage('authError', `A Google belépés sikertelen: ${error.message}`);
-      }
-    });
-  }
+  googleButton?.addEventListener('click', async () => {
+    clearMessages();
+    if (state.busy) return;
+    googleButton.disabled = true;
+    try {
+      const { error } = await state.client.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}${window.location.pathname}` }
+      });
+      if (error) throw error;
+    } catch (error) {
+      googleButton.disabled = false;
+      setMessage('authError', friendlyError(error, 'A Google-fiókos belépés most nem sikerült. Kérjük, próbáld újra.'));
+    }
+  });
 
-  function friendlyError(error) {
+  // Visszatérés a Google-től: hiba esetén (pl. megszakított belépés) barátságos üzenet, az OAuth paraméterek eltávolítása az URL-ből.
+  function handleOAuthReturn() {
+    const params = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const errorCode = params.get('error_code') || params.get('error') || hash.get('error_code') || hash.get('error');
+    const description = params.get('error_description') || hash.get('error_description') || '';
+    const hasOAuthParams = errorCode || params.has('code') || params.has('error_description') || hash.has('access_token') || hash.has('error_description');
+    if (!hasOAuthParams) return;
+    if (errorCode && !/recovery|otp_expired/.test(errorCode + description)) {
+      const cancelled = /access_denied/.test(errorCode) || /denied|cancel/i.test(description);
+      const message = cancelled
+        ? 'A Google-fiókos belépést megszakítottad. Ha szeretnél, próbáld újra, vagy lépj be e-mail címmel.'
+        : 'A Google-fiókos belépés nem sikerült. Kérjük, próbáld újra, vagy lépj be e-mail címmel.';
+      setTimeout(() => { openAuthModal('login'); setMessage('authError', message); }, 0);
+    }
+    // Sikeres belépésnél a Supabase kliens maga dolgozza fel és törli a paramétereket; hibánál mi tisztítjuk az URL-t.
+    if (errorCode) window.history.replaceState(null, '', window.location.pathname);
+  }
+  handleOAuthReturn();
+
+  function friendlyError(error, fallback) {
     const message = String(error?.message || '');
     if (/invalid login credentials/i.test(message)) return 'Hibás e-mail cím vagy jelszó.';
     if (/email not confirmed/i.test(message)) return 'Az e-mail címed még nincs megerősítve. Nézd meg a postaládádat a megerősítő levélért.';
@@ -339,7 +357,7 @@
     }
     if (/rate limit|too many/i.test(message)) return 'Túl sok próbálkozás. Kérjük, várj pár percet, és próbáld újra.';
     if (/password.*(weak|short|least)|weak password/i.test(message)) return `A jelszó túl gyenge, legalább ${MIN_PASSWORD_LENGTH} karakter szükséges.`;
-    return message || 'Ismeretlen hiba.';
+    return fallback || message || 'Ismeretlen hiba.';
   }
 
   function closeAuthModal() {
