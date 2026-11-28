@@ -1688,7 +1688,7 @@ test('Turnstile: the token is sent once, reset only after the Supabase request, 
 
 test('a Google-s migráció a name kulcsból is kitölti a profil nevét, és bekerül a gyűjtőfájlba', () => {
   const root = require('node:path').join(__dirname, '..', 'supabase');
-  const sql = fs.readFileSync(require('node:path').join(root, 'migrations', '20261210090000_google_oauth_profile.sql'), 'utf8');
+  const sql = require('node:fs').readFileSync(require('node:path').join(root, 'migrations', '20261210090000_google_oauth_profile.sql'), 'utf8');
   assert.match(sql, /raw_user_meta_data ->> 'name'/);
-  assert.match(fs.readFileSync(require('node:path').join(root, 'RUN_ALL_PENDING_MIGRATIONS.sql'), 'utf8'), /-- >>>>>>>>>> 20261210090000_google_oauth_profile\.sql/);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(root, 'RUN_ALL_PENDING_MIGRATIONS.sql'), 'utf8'), /-- >>>>>>>>>> 20261210090000_google_oauth_profile\.sql/);
 });
