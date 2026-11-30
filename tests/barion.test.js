@@ -549,7 +549,7 @@ test('both builds copy the banner folders recursively and leave out the PDF and 
     const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : copied.push(entry.name)));
     walk(out);
     assert.ok(copied.every((name) => !name.startsWith('.') && !/\.pdf$/i.test(name)), copied.join(', '));
-    assert.ok(copied.includes('og-preview.png'));
+    assert.ok(copied.includes('og-image.png'));
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
   }

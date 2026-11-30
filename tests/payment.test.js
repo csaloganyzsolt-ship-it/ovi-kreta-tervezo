@@ -537,7 +537,7 @@ test('Nethely build contains only static files and points to the Render API', ()
   const dir = path.join(__dirname, '..', 'dist-nethely');
   const files = fs.readdirSync(dir).sort();
   assert.deepEqual(files, ['.htaccess', 'adatvedelem.html', 'admin.html', 'assets', 'ertekeles.html', 'favicon.ico', 'favicon.svg', 'index.html', 'js', 'leiratkozas.html', 'logo.svg', 'profil.html', 'robots.txt', 'sitemap.xml', 'styles.css', 'tervezo.html']);
-  assert.ok(fs.existsSync(path.join(dir, 'assets', 'og-preview.png')));
+  assert.ok(fs.existsSync(path.join(dir, 'assets', 'og-image.png')));
   const config = fs.readFileSync(path.join(dir, 'js', 'config.js'), 'utf8');
   assert.match(config, /"apiBaseUrl": "https:\/\/api\.example\.onrender\.com"/);
   assert.doesNotMatch(config, /sk_|whsec_|GEMINI/);

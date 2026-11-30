@@ -76,6 +76,23 @@ ${body}
     <title>Adatvédelem, ÁSZF, impresszum és fizetési tájékoztató – OviTervező</title>
     <meta name="description" content="Az OviTervező adatkezelési tájékoztatója (Google-fiókos belépés, Gemini, sütik), ÁSZF-je, impresszuma és fizetési tájékoztatója." />
     <link rel="canonical" href="https://ovitervezo.hu/adatvedelem.html" />
+    <meta property="og:site_name" content="OviTervező" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="hu_HU" />
+    <meta property="og:url" content="https://ovitervezo.hu/adatvedelem.html" />
+    <meta property="og:title" content="Adatvédelem, ÁSZF, impresszum – OviTervező" />
+    <meta property="og:description" content="Az OviTervező adatkezelési tájékoztatója (Google-fiókos belépés, Gemini, sütik), ÁSZF-je, impresszuma és fizetési tájékoztatója." />
+    <meta property="og:image" content="https://ovitervezo.hu/assets/og-image.png" />
+    <meta property="og:image:secure_url" content="https://ovitervezo.hu/assets/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="OviTervező – Napi és heti óvodai tervezetek percek alatt. Óvodapedagógusoknak és hallgatóknak, szakmailag felépített, nyomtatható A4-es tervek." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Adatvédelem, ÁSZF, impresszum – OviTervező" />
+    <meta name="twitter:description" content="Az OviTervező adatkezelési tájékoztatója (Google-fiókos belépés, Gemini, sütik), ÁSZF-je, impresszuma és fizetési tájékoztatója." />
+    <meta name="twitter:image" content="https://ovitervezo.hu/assets/og-image.png" />
+    <meta name="twitter:image:alt" content="OviTervező – Napi és heti óvodai tervezetek percek alatt. Óvodapedagógusoknak és hallgatóknak, szakmailag felépített, nyomtatható A4-es tervek." />
     <script src="js/theme-init.js"></script>
     <script src="js/cookie-consent.js" defer></script>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />

@@ -29,6 +29,8 @@
     "stripe": "^17.7.0"
   },
   "devDependencies": {
+    "@expo-google-fonts/open-sans": "^0.4.2",
+    "@resvg/resvg-js": "^2.6.2",
     "pdfjs-dist": "^4.10.38"
   }
 }
