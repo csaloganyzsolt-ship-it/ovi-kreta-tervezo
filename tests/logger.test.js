@@ -34,12 +34,64 @@ test('logger writes errors to system_logs with sanitised details and lowercase e
   assert.equal(row.context, 'ai_generation');
   assert.equal(row.message, 'Gemini időtúllépés');
   assert.equal(row.user_email, 'vevo@example.com');
-  assert.deepEqual(Object.keys(row.details).sort(), ['model', 'nested']);
+  assert.deepEqual(Object.keys(row.details).sort(), ['model', 'nested', 'stack'], 'hibánál a stack trace is mentődik');
+  assert.deepEqual(row.details.nested, { a: 1 }, 'a beágyazott objektum strukturált marad');
   await logger.warning('barion_payment', 'w');
   await logger.info('email_delivery', 'i');
   assert.deepEqual(client.inserted.slice(1).map((entry) => entry.row.level), ['warning', 'info']);
   await logger.log('bogus', 'x', 'y');
   assert.equal(client.inserted[3].row.level, 'error');
+});
+
+test('logger keeps the full structured generation context with stack, but redacts secrets and caps the size', async (t) => {
+  silence(t);
+  const client = fakeClient();
+  supabase.setClient(client);
+  t.after(() => supabase.setClient(null));
+  const error = Object.assign(new Error('Hiányzó szövegmező: nevelesi_feladatok. Kulcs: AIzaSyA1234567890abcdefghijklmnopqrstu'), {
+    status: 502,
+    fieldDetails: { field: 'nevelesi_feladatok', type: 'object', isArray: true, preview: '[]' }
+  });
+  error.stack = `Error: x\n    at readText (responseReaders.js:15)\n    Authorization: Bearer abcdefghijklmnop.qrstuvwx`;
+  await logger.error('ai_response_invalid', error, {
+    email: 'Tanar@Example.hu',
+    details: {
+      model: 'gemini-3.1-pro-preview', planMode: 'weekly_package', userEmail: 'tanar@example.hu',
+      conditions: { tema: 'Mikulás várása', korcsoport: 'Középső csoport', includeBibliography: true, days: ['Hétfő', 'Kedd'], apiKey: 'nem-kerulhet-be' },
+      headers: { authorization: 'Bearer titok', 'x-goog-api-key': 'titok' },
+      note: 'token: sk_live_abcdefghijklmnop és eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0NTY3.abcdefghijklmnopq'
+    }
+  });
+  const { row } = client.inserted[0];
+  assert.equal(row.context, 'ai_response_invalid');
+  assert.equal(row.user_email, 'tanar@example.hu');
+  assert.doesNotMatch(row.message, /AIza/, 'a kulcs az üzenetből is kitakarva');
+  assert.equal(row.details.errorStatus, 502);
+  assert.deepEqual(row.details.fieldDetails, { field: 'nevelesi_feladatok', type: 'object', isArray: true, preview: '[]' });
+  assert.deepEqual(row.details.conditions, { tema: 'Mikulás várása', korcsoport: 'Középső csoport', includeBibliography: true, days: ['Hétfő', 'Kedd'] });
+  assert.equal(row.details.planMode, 'weekly_package');
+  assert.equal(row.details.userEmail, 'tanar@example.hu');
+  assert.match(row.details.stack, /at readText/);
+  assert.doesNotMatch(row.details.stack, /abcdefghijklmnop/);
+  assert.deepEqual(row.details.headers, {});
+  assert.doesNotMatch(row.details.note, /sk_live|eyJ/);
+  const serialized = JSON.stringify(row);
+  for (const secret of ['nem-kerulhet-be', 'titok', 'AIzaSy']) assert.equal(serialized.includes(secret), false, secret);
+});
+
+test('logger caps the details of one entry at about 10 KB, shortening long texts first', async (t) => {
+  silence(t);
+  const client = fakeClient();
+  supabase.setClient(client);
+  t.after(() => supabase.setClient(null));
+  const huge = { conditions: { previousPlanContext: 'x'.repeat(50000), elozmeny: 'y'.repeat(9000) }, list: Array.from({ length: 500 }, (_, i) => `elem ${i}`), deep: { a: { b: { c: { d: { e: { f: { g: 'mély' } } } } } } } };
+  await logger.error('ai_generation', new Error('nagy'), { details: huge });
+  const { details } = client.inserted[0].row;
+  assert.ok(JSON.stringify(details).length <= logger.MAX_DETAILS_CHARS, `méret: ${JSON.stringify(details).length}`);
+  assert.ok(details.conditions.previousPlanContext.length < 2001);
+  assert.equal(details.list.length, 50);
+  assert.equal(JSON.stringify(details.deep).includes('mély'), false, 'a mélység korlátozott');
+  assert.equal(logger.sanitizeDetails('nem objektum') && Object.keys(logger.sanitizeDetails('nem objektum')).length, 0);
 });
 
 test('logger never throws: missing Supabase or a failing insert only reaches the console', async (t) => {

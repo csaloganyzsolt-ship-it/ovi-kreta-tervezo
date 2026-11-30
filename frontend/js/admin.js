@@ -897,11 +897,127 @@
 
   // ---------- Rendszernapló ----------
 
+  // A sorban rövid üzenet látszik; a teljes üzenet, a generálási feltételek, a hibás AI-mező és a stack trace
+  // a „Részletek” gombbal lenyitható sorban. Minden érték textContent-tel kerül ki (AI-válasz és felhasználói bemenet is lehet benne).
+  const LOG_LEVEL_LABELS = { error: 'Hiba', warning: 'Figyelmeztetés', info: 'Info' };
+  const LOG_MESSAGE_INLINE_MAX = 160;
+  const LOG_DETAIL_SECTIONS = [
+    ['conditions', 'Generálási feltételek'],
+    ['fieldDetails', 'Hibás AI-mező (fieldDetails)']
+  ];
+
+  const logDetails = (entry) => (entry.details && typeof entry.details === 'object' && !Array.isArray(entry.details) ? entry.details : {});
+  const hasLogDetails = (entry) => Object.keys(logDetails(entry)).length > 0 || String(entry.message || '').length > LOG_MESSAGE_INLINE_MAX;
+  const prettyValue = (value) => (typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+
+  function logCopyText(entry) {
+    return JSON.stringify({
+      idopont: entry.createdAt,
+      szint: entry.level,
+      kontextus: entry.context,
+      felhasznalo: entry.email || null,
+      uzenet: entry.message,
+      reszletek: logDetails(entry)
+    }, null, 2);
+  }
+
+  async function copyText(text) {
+    if (window.navigator.clipboard?.writeText) {
+      await window.navigator.clipboard.writeText(text);
+      return;
+    }
+    const area = el('textarea', 'log-copy-buffer');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    document.body.append(area);
+    area.select();
+    try {
+      if (typeof document.execCommand !== 'function' || !document.execCommand('copy')) throw new Error('copy');
+    } finally {
+      area.remove();
+    }
+  }
+
+  function logDetailSection(title, value, extraClass = '') {
+    const section = el('section', `log-detail-section${extraClass ? ` ${extraClass}` : ''}`);
+    section.append(el('h4', 'log-detail-title', title), el('pre', 'log-detail-pre', prettyValue(value)));
+    return section;
+  }
+
+  function logDetailBlock(entry) {
+    const details = logDetails(entry);
+    const block = el('div', 'log-detail');
+    block.append(logDetailSection('Teljes hibaüzenet', entry.message || '–'));
+    for (const [key, title] of LOG_DETAIL_SECTIONS) {
+      if (details[key] !== undefined) block.append(logDetailSection(title, details[key]));
+    }
+    const rest = Object.fromEntries(Object.entries(details).filter(([key]) => key !== 'stack' && !LOG_DETAIL_SECTIONS.some(([known]) => known === key)));
+    if (Object.keys(rest).length) block.append(logDetailSection('További részletek', rest));
+    if (details.stack) block.append(logDetailSection('Stack trace', details.stack, 'log-detail-stack'));
+
+    const actions = el('div', 'log-detail-actions');
+    const copy = el('button', 'profile-btn log-copy-btn', 'Részletek másolása');
+    copy.type = 'button';
+    const status = el('span', 'log-copy-status');
+    status.setAttribute('role', 'status');
+    copy.addEventListener('click', async () => {
+      try {
+        await copyText(logCopyText(entry));
+        status.textContent = 'Vágólapra másolva.';
+      } catch (_error) {
+        status.textContent = 'A másolás nem sikerült; jelöld ki és másold a szöveget kézzel.';
+      }
+    });
+    actions.append(copy, status);
+    block.append(actions);
+    return block;
+  }
+
+  function logMessageCell(entry, detailRowId) {
+    const cell = el('span', 'log-message');
+    const message = String(entry.message || '');
+    cell.append(el('span', 'log-message-text', message.length > LOG_MESSAGE_INLINE_MAX ? `${message.slice(0, LOG_MESSAGE_INLINE_MAX)}…` : message));
+    if (hasLogDetails(entry)) {
+      const toggle = el('button', 'log-details-toggle', 'Részletek ▾');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-controls', detailRowId);
+      cell.append(toggle);
+    }
+    return cell;
+  }
+
   function renderLogs(data) {
     byId('logsCount').textContent = `${data.total} naplóbejegyzés`;
-    fillTable('logsTable', data.logs.map((entry) => [formatDate(entry.createdAt), entry.level, entry.context, entry.message, entry.email || '–']), 5, 'Nincs a szűrésnek megfelelő naplóbejegyzés.');
+    const detailId = (index) => `logDetail-${index}`;
+    fillTable('logsTable', data.logs.map((entry, index) => [
+      formatDate(entry.createdAt),
+      el('span', `log-level log-level-${LOG_LEVEL_LABELS[entry.level] ? entry.level : 'info'}`, LOG_LEVEL_LABELS[entry.level] || entry.level),
+      entry.context,
+      logMessageCell(entry, detailId(index)),
+      entry.email || '–'
+    ]), 5, 'Nincs a szűrésnek megfelelő naplóbejegyzés.');
     [...byId('logsTable').tBodies[0].rows].forEach((row, index) => {
-      if (data.logs[index]?.level === 'error') row.classList.add('log-error');
+      const entry = data.logs[index];
+      if (!entry) return;
+      if (entry.level === 'error') row.classList.add('log-error');
+      const toggle = row.querySelector('.log-details-toggle');
+      if (!toggle) return;
+      const detailRow = el('tr', 'log-detail-row');
+      detailRow.id = detailId(index);
+      detailRow.hidden = true;
+      const cell = el('td');
+      cell.colSpan = 5;
+      detailRow.append(cell);
+      row.after(detailRow);
+      toggle.addEventListener('click', () => {
+        const open = detailRow.hidden;
+        if (open && !cell.firstChild) cell.append(logDetailBlock(entry));
+        detailRow.hidden = !open;
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        toggle.textContent = open ? 'Részletek ▴' : 'Részletek ▾';
+        row.classList.toggle('log-row-open', open);
+      });
     });
   }
 

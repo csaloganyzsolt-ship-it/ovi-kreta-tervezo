@@ -8,6 +8,7 @@ const { normalizeEmail } = require('../utils/email');
 const settingsService = require('./settingsService');
 const auditLog = require('./auditLog');
 const { countThemes, topThemes } = require('./themeStats');
+const { sanitizeDetails } = require('../utils/logger');
 
 class AdminError extends Error {
   constructor(message, status = 500) {
@@ -334,6 +335,25 @@ const LOG_CATEGORIES = {
   system: ['system', 'planStore', 'newsletter']
 };
 
+// A tárolt részletek admin-nézete: a régi bejegyzések JSON-szövegként mentett objektumait visszaalakítja,
+// és kiolvasáskor is lefuttatja a titokszűrést és a méretkorlátot (régi vagy kézzel beszúrt soroknál is).
+function logDetailsView(details) {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return {};
+  const expanded = {};
+  for (const [key, value] of Object.entries(details)) {
+    if (typeof value === 'string' && /^\s*[[{]/.test(value)) {
+      try {
+        expanded[key] = JSON.parse(value);
+        continue;
+      } catch (_error) {
+        // A csonkolt régi JSON-szöveg szövegként marad.
+      }
+    }
+    expanded[key] = value;
+  }
+  return sanitizeDetails(expanded);
+}
+
 async function listLogs(client, query = {}) {
   const paging = parsePaging(query);
   const level = filterText(query.level);
@@ -345,7 +365,7 @@ async function listLogs(client, query = {}) {
   const from = [range.from, time?.from].filter(Boolean).sort().pop() || null;
   const to = [range.to, time?.to].filter(Boolean).sort()[0] || null;
 
-  let request = client.from('system_logs').select('id, level, context, message, user_email, created_at', { count: 'exact' });
+  let request = client.from('system_logs').select('id, level, context, message, details, user_email, created_at', { count: 'exact' });
   if (level) request = request.eq('level', LOG_LEVELS[level]);
   if (category) request = request.in('context', LOG_CATEGORIES[category]);
   if (from) request = request.gte('created_at', from);
@@ -357,7 +377,10 @@ async function listLogs(client, query = {}) {
   const offset = (paging.page - 1) * paging.pageSize;
   const { data, error, count } = await request.order('created_at', { ascending: false }).range(offset, offset + paging.pageSize - 1);
   if (error) throw dbError(error, 'A rendszernapló lekérdezése sikertelen');
-  const logs = (data || []).map((row) => ({ id: row.id, level: row.level, context: row.context, message: row.message, email: row.user_email, createdAt: row.created_at }));
+  const logs = (data || []).map((row) => ({
+    id: row.id, level: row.level, context: row.context, message: row.message, email: row.user_email, createdAt: row.created_at,
+    details: logDetailsView(row.details)
+  }));
   return { logs, ...pageMeta(Number.isInteger(count) ? count : logs.length, paging) };
 }
 
@@ -767,6 +790,7 @@ module.exports = {
   setNewsletterSubscription,
   REVIEW_STATUSES,
   listReviews,
+  logDetailsView,
   reviewSummary,
   getReview,
   setReviewStatus,

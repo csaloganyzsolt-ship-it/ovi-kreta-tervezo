@@ -2368,6 +2368,30 @@ html[data-theme="dark"] .admin-link:hover { color: var(--primary); }
 
 .admin-table tr.log-error td { background: #fdecec; color: #8a1c1c; font-weight: 600; }
 [data-theme="dark"] .admin-table tr.log-error td { background: #3a1f22; color: #ffb4b4; }
+/* Rendszernapló: szint badge, „Részletek” lenyitás, formázott részletblokk és másolás */
+.log-level { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+.log-level-error { background: rgba(192, 57, 43, 0.14); color: #a33a3a; }
+.log-level-warning { background: rgba(214, 152, 32, 0.18); color: #8a6100; }
+.log-level-info { background: rgba(63, 174, 132, 0.16); color: var(--primary-text); }
+[data-theme="dark"] .log-level-error { background: rgba(245, 154, 154, 0.16); color: #f59a9a; }
+[data-theme="dark"] .log-level-warning { background: rgba(245, 196, 107, 0.16); color: #f5c46b; }
+[data-theme="dark"] .log-level-info { background: rgba(111, 220, 177, 0.14); color: #6fdcb1; }
+.log-message { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.log-message-text { overflow-wrap: anywhere; }
+.log-details-toggle { width: auto; padding: 3px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--soft); color: var(--primary-text); font: inherit; font-size: 0.8rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.log-details-toggle:hover, .log-details-toggle[aria-expanded="true"] { background: var(--soft-2); }
+.log-details-toggle:focus-visible, .log-copy-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.admin-table tr.log-row-open td { border-bottom-color: transparent; }
+.admin-table tr.log-detail-row > td { padding: 4px 12px 16px; background: var(--panel); font-weight: 400; color: var(--text); }
+.log-detail { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.log-detail-section { min-width: 0; }
+.log-detail-title { margin: 0 0 6px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
+.log-detail-pre { margin: 0; max-height: 320px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--soft); color: var(--text); font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-detail-stack .log-detail-pre { max-height: 240px; color: var(--muted); }
+.log-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.log-detail-actions .profile-btn { min-height: 36px; }
+.log-copy-status { font-size: 0.85rem; color: var(--muted); }
+.log-copy-buffer { position: fixed; top: -1000px; left: -1000px; width: 1px; height: 1px; opacity: 0; }
 
 /* Fizetési ablak: tágasabb, hogy a nyilatkozatok kényelmesen elférjenek */
 .modal-box.checkout-box { width: min(600px, 100%); max-width: 600px; }

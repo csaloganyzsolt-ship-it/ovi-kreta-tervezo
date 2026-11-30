@@ -1136,6 +1136,80 @@ test('GET /api/admin/logs returns paginated logs, newest first, only for admins'
   assert.ok(client.db.system_logs.length >= 105);
 });
 
+test('GET /api/admin/logs returns the structured details (also of old JSON-string rows), filtered for secrets', async (t) => {
+  const rows = [
+    { id: 'new', level: 'error', context: 'ai_response_invalid', message: 'Hiányzó szövegmező: nevelesi_feladatok.', user_email: 'tanar@example.hu', created_at: '2026-11-30T10:00:00.000Z',
+      details: { model: 'm', conditions: { tema: 'Mikulás', includeBibliography: true }, fieldDetails: { field: 'nevelesi_feladatok', isArray: true }, stack: 'Error: x\n at readText', apiKey: 'titok1' } },
+    { id: 'old', level: 'error', context: 'generation_failed', message: 'régi', user_email: null, created_at: '2026-11-29T10:00:00.000Z',
+      details: { conditions: '{"tema":"Advent","token":"titok2"}', broken: '{"csonka', note: 'Bearer abcdefghijklmnopqrstu' } },
+    { id: 'none', level: 'info', context: 'system', message: 'ok', user_email: null, created_at: '2026-11-28T10:00:00.000Z', details: null }
+  ];
+  useAdminEnv(t, fakeAdmin({ profiles: adminProfiles(), system_logs: rows }));
+  const base = await listen(t);
+  const data = await (await call(base, '/api/admin/logs', { token: 'token-admin' })).json();
+  const byId = Object.fromEntries(data.logs.map((entry) => [entry.id, entry]));
+  assert.deepEqual(byId.new.details.conditions, { tema: 'Mikulás', includeBibliography: true });
+  assert.deepEqual(byId.new.details.fieldDetails, { field: 'nevelesi_feladatok', isArray: true });
+  assert.match(byId.new.details.stack, /readText/);
+  assert.equal(byId.new.details.apiKey, undefined);
+  assert.deepEqual(byId.old.details.conditions, { tema: 'Advent' }, 'a régi JSON-szöveg objektummá alakul, titok nélkül');
+  assert.equal(byId.old.details.broken, '{"csonka');
+  assert.equal(byId.old.details.note, '[REDACTED]');
+  assert.deepEqual(byId.none.details, {});
+  const text = JSON.stringify(data);
+  for (const secret of ['titok1', 'titok2', 'abcdefghijklmnopqrstu']) assert.equal(text.includes(secret), false, secret);
+});
+
+test('admin.js: log rows stay compact, open a detail block with every section, render everything as text and copy the context', async (t) => {
+  const xss = '<img src=x onerror="window.__pwned=1">';
+  const logs = [
+    { id: 'a', level: 'error', context: 'ai_response_invalid', message: `Hiányzó szövegmező ${xss} ${'h'.repeat(200)}`, email: 'tanar@example.hu', createdAt: '2026-11-30T10:00:00.000Z',
+      details: { model: 'gemini', planMode: 'weekly_package', conditions: { tema: xss, includeBibliography: true }, fieldDetails: { field: 'felhasznalt_irodalom', isArray: true, preview: xss }, stack: `Error: x\n    at readText (${xss})` } },
+    { id: 'b', level: 'info', context: 'system', message: 'rövid', email: null, createdAt: '2026-11-30T09:00:00.000Z', details: {} }
+  ];
+  const { document, window } = await loadPage(t, { routes: {
+    '/api/admin/me': ME, '/api/admin/stats': () => [STATS],
+    '/api/admin/logs': () => [{ success: true, logs, total: 2, page: 1, pageSize: 20, totalPages: 1 }]
+  } });
+  const copied = [];
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied.push(text); } } });
+  document.getElementById('tabLogs').click();
+  await tick();
+  const body = document.getElementById('logsTable').tBodies[0];
+  assert.equal(body.querySelectorAll('img').length, 0, 'nincs HTML-értelmezés');
+  assert.equal(window.__pwned, undefined);
+  const toggles = body.querySelectorAll('.log-details-toggle');
+  assert.equal(toggles.length, 1, 'csak a részletekkel bíró sornál van gomb');
+  assert.equal(body.querySelector('.log-level-error').textContent, 'Hiba');
+  assert.ok(body.querySelector('.log-message-text').textContent.length <= 161, 'a sorban rövid üzenet látszik');
+  const detailRow = body.querySelector('.log-detail-row');
+  assert.equal(detailRow.hidden, true);
+
+  toggles[0].click();
+  assert.equal(detailRow.hidden, false);
+  assert.equal(toggles[0].getAttribute('aria-expanded'), 'true');
+  const titles = [...detailRow.querySelectorAll('.log-detail-title')].map((node) => node.textContent);
+  assert.deepEqual(titles, ['Teljes hibaüzenet', 'Generálási feltételek', 'Hibás AI-mező (fieldDetails)', 'További részletek', 'Stack trace']);
+  const pres = [...detailRow.querySelectorAll('pre')].map((node) => node.textContent);
+  assert.ok(pres[0].includes(xss) && pres[0].endsWith('h'.repeat(200)), 'a teljes üzenet, szövegként');
+  assert.deepEqual(JSON.parse(pres[1]), { tema: xss, includeBibliography: true });
+  assert.deepEqual(JSON.parse(pres[3]), { model: 'gemini', planMode: 'weekly_package' });
+  assert.match(pres[4], /at readText/);
+  assert.equal(detailRow.querySelectorAll('img').length, 0);
+
+  detailRow.querySelector('.log-copy-btn').click();
+  await tick();
+  assert.equal(copied.length, 1);
+  const payload = JSON.parse(copied[0]);
+  assert.equal(payload.felhasznalo, 'tanar@example.hu');
+  assert.equal(payload.reszletek.fieldDetails.field, 'felhasznalt_irodalom');
+  assert.equal(detailRow.querySelector('.log-copy-status').textContent, 'Vágólapra másolva.');
+
+  toggles[0].click();
+  assert.equal(detailRow.hidden, true);
+  assert.equal(toggles[0].textContent, 'Részletek ▾');
+});
+
 test('POST /api/admin/support/coupon creates a single-use SORRY-XXXXXX 100% coupon for the user', async (t) => {
   const client = useAdminEnv(t, fakeAdmin({ profiles: adminProfiles(), system_logs: [] }));
   const base = await listen(t);
