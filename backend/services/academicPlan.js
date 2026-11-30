@@ -3,7 +3,7 @@
 // Oktatási célú (egyetemi / hospitálási) tervezet: prompt és válaszellenőrzés.
 // Napi terv: Foglalkozási/tevékenységi terv (3 oszlopos kidolgozás). Heti terv: Tematikus terv (7 oszlopos mátrix).
 
-const { generationError, readText, readLiterature, readStringArray, readParagraphs } = require('./responseReaders');
+const { generationError, readText, readLiterature, readStringArray, readParagraphs, readList, readObject, coerceText, describeValue } = require('./responseReaders');
 const { LITERATURE_PRIORITY_RULE } = require('./literatureRules');
 
 // Az ONAP hat tevékenységi területe; a kulcsok a Gemini-válasz mezői, a feliratok a mátrix fejlécei.
@@ -48,7 +48,7 @@ const CONTENT_FIELDS = ['uj_anyag', 'ismetles', 'keszsegfejlesztes', 'zenehallga
 
 const MIN_DAILY_ROWS = 3;
 const THEMATIC_WEEK_COUNT = 1;
-const MAX_ACADEMIC_OUTPUT_TOKENS = 16384;
+const MAX_ACADEMIC_OUTPUT_TOKENS = 32768;
 const ACADEMIC_TIMEOUT_MS = 290000;
 
 function isAcademic(payload = {}) {
@@ -223,8 +223,9 @@ function buildAcademicPrompt(settings, detail, commonRules) {
 
 // "7 perc", "7 p" és "7" is elfogadott; a kimenet mindig az "N p" alak.
 function readMinutes(value, field) {
-  const match = typeof value === 'string' ? value.match(/^\s*(\d{1,3})\s*(?:p|perc)?\b\.?/i) : null;
-  if (!match) throw generationError(`Érvénytelen időkeret a Gemini válaszában: ${field} (várt alak: "N p").`);
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 1000) return value;
+  const match = coerceText(value).match(/^\s*(\d{1,3})\s*(?:p|perc)?\b\.?/i);
+  if (!match) throw generationError(`Érvénytelen időkeret a Gemini válaszában: ${field} (várt alak: "N p").`, 502, { fieldDetails: describeValue(value, field) });
   return Number(match[1]);
 }
 
@@ -236,14 +237,14 @@ function normalizeAcademicTable(rows) {
   const table = rows.map((row, index) => {
     const field = `kidolgozas_tablazat[${index}]`;
     if (!row || typeof row !== 'object' || Array.isArray(row)) {
-      throw generationError(`Hibás táblázatsor a Gemini válaszában: ${field}.`);
+      throw generationError(`Hibás táblázatsor a Gemini válaszában: ${field}.`, 502, { fieldDetails: describeValue(row, field) });
     }
     const minutes = readMinutes(row.ido, `${field}.ido`);
     total += minutes;
     return {
       ido: `${minutes} p`,
       tevekenyseg_menete: readParagraphs(row.tevekenyseg_menete, `${field}.tevekenyseg_menete`),
-      modszerek_megjegyzesek: readText(row.modszerek_megjegyzesek, `${field}.modszerek_megjegyzesek`)
+      modszerek_megjegyzesek: readText(row.modszerek_megjegyzesek, `${field}.modszerek_megjegyzesek`, false, '\n\n')
     };
   });
   return { table, total };
@@ -254,10 +255,7 @@ function normalizeAcademicDaily(parsed, payload) {
   for (const field of DAILY_TEXT_FIELDS) {
     result[field] = readText(parsed[field], field, field === 'elozmeny');
   }
-  const content = parsed.tartalom;
-  if (!content || typeof content !== 'object' || Array.isArray(content)) {
-    throw generationError('Hiányzó vagy hibás tartalom a Gemini válaszában: tartalom.');
-  }
+  const content = readObject(parsed.tartalom, 'tartalom');
   result.tartalom = {};
   for (const field of CONTENT_FIELDS) {
     result.tartalom[field] = readText(content[field], `tartalom.${field}`, field !== 'uj_anyag');
@@ -273,23 +271,7 @@ function normalizeAcademicDaily(parsed, payload) {
   return result;
 }
 
-function readItems(value, field, minItems) {
-  const list = typeof value === 'string' ? [value] : value;
-  if (!Array.isArray(list)) throw generationError(`Hiányzó vagy hibás szöveglista a Gemini válaszában: ${field}.`);
-  const items = list.map((item, index) => {
-    if (typeof item !== 'string') throw generationError(`Hibás szöveglista-elem a Gemini válaszában: ${field}[${index}].`);
-    return item.trim();
-  }).filter(Boolean);
-  if (items.length < minItems) throw generationError(`Hiányzó tartalom a Gemini válaszában: ${field}.`);
-  return items;
-}
-
-function readObject(value, field) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw generationError(`Hiányzó vagy hibás objektum a Gemini válaszában: ${field}.`);
-  }
-  return value;
-}
+const readItems = readList;
 
 function readGroups(value, field, groups) {
   const source = readObject(value, field);

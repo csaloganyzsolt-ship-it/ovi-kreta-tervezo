@@ -268,12 +268,13 @@ test('blocked generation reports its reason instead of treating an empty answer 
   await assert.rejects(() => callGemini(buildPrompt(makePayload())), /SAFETY/);
 });
 
-test('quota errors preserve their HTTP status and are not retried on a different model', async (t) => {
+test('quota errors are retried with backoff on the same model and keep their HTTP status', async (t) => {
   const calls = stubGemini(t, { error: { message: 'Quota exceeded' } }, 429);
   const { response, data } = await postPlan(t, makePayload());
   assert.equal(response.status, 429);
   assert.match(data.details, /Quota exceeded/);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 3);
+  assert.equal(new Set(calls.map((call) => call.url)).size, 1);
 });
 test('the weekly summary prompt asks for the six areas, the mandatory notes block and the chosen progression', () => {
   const prompt = buildPrompt(makePayload({ duration: 'Heti', planKind: 'weekly', weeklyScope: 'summary',
@@ -333,7 +334,9 @@ test('weekly generation covers only the selected days in prompt and response val
   });
   const ok = weeklySummary.normalizeWeeklySummary(make(['Hétfő', 'Kedd', 'Csütörtök']), payload, { withDays: true });
   assert.deepEqual(ok.heti_osszesito.napi_beosztas.map((d) => d.nap), ['Hétfő', 'Kedd', 'Csütörtök']);
-  assert.throws(() => weeklySummary.normalizeWeeklySummary(make(['Hétfő', 'Kedd']), payload, { withDays: true }), /napi_beosztas/);
+  // Hiányzó nap: nem omlik össze a csomag, a nap üres fókuszt kap (figyelmeztetéssel).
+  const partial = weeklySummary.normalizeWeeklySummary(make(['Hétfő', 'Kedd']), payload, { withDays: true });
+  assert.deepEqual(partial.heti_osszesito.napi_beosztas[2], { nap: 'Csütörtök', fo_terulet: '', napi_fokusz: '', napi_cel: '' });
 });
 
 test('mixed group prompts carry the mandatory 3-level differentiation rule', () => {
@@ -630,7 +633,7 @@ test('callGemini retries up to 2 times on 503 and succeeds on subsequent attempt
   });
 
   assert.equal(calls, 3);
-  assert.deepEqual(sleeps, [20, 20]);
+  assert.deepEqual(sleeps, [20, 40], 'exponenciális várakozás');
   assert.ok(text.includes('kidolgozas_tablazat'));
 });
 

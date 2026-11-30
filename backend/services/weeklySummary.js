@@ -2,7 +2,7 @@
 
 // Standard (óvodai) heti összesítő: 1 hetes, fekvő A4-es mátrix + cél- és feladatrendszer. Ez a „Csak heti összesítő”
 // termék és a „Teljes heti csomag” 1. lépése is; a csomag napi tervei ehhez igazodnak.
-const { generationError, readText, readLiterature, readStringArray } = require('./responseReaders');
+const { readText, readLiterature, readList, readObject, stripAccents } = require('./responseReaders');
 const { weekRangeLabel } = require('./academicPlan');
 const settingsService = require('./settingsService');
 
@@ -46,7 +46,7 @@ const FRAME_LISTS = Object.freeze([
   ['modszerek', 'Módszerek'], ['eszkozok', 'Eszközök']
 ]);
 
-const SUMMARY_MAX_OUTPUT_TOKENS = 16384;
+const SUMMARY_MAX_OUTPUT_TOKENS = 32768;
 const SUMMARY_TIMEOUT_MS = 200000;
 
 function isStandardWeekly(payload = {}) {
@@ -55,25 +55,6 @@ function isStandardWeekly(payload = {}) {
 
 // A „csak összesítő” az alapértelmezett heti választás; a csomag csak kifejezett weeklyScope: 'package' esetén készül.
 const weeklyScopeOf = standardWeeklyScope;
-
-// Kötelező-e legalább 1 tétel (min), egyébként lehet üres; a tételek mindig nem üres szövegek.
-function readList(value, field, min) {
-  if (value === undefined || value === null) {
-    if (min === 0) return [];
-    throw generationError(`Hiányzó szöveglista a Gemini válaszában: ${field}.`);
-  }
-  if (!Array.isArray(value)) throw generationError(`Hibás szöveglista a Gemini válaszában: ${field}.`);
-  const items = value.map((item, index) => readText(item, `${field}[${index}]`));
-  if (items.length < min) throw generationError(`Hiányzó vagy üres szöveglista a Gemini válaszában: ${field}.`);
-  return items;
-}
-
-function readObject(value, field) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw generationError(`Hiányzó vagy hibás objektum a Gemini válaszában: ${field}.`);
-  }
-  return value;
-}
 
 function readGroups(value, field, groups) {
   const source = readObject(value, field);
@@ -90,8 +71,11 @@ function normalizeSummaryBody(parsed, payload, { withDays = false } = {}) {
   const frame = readObject(parsed.keretrendszer, 'keretrendszer');
   const keretrendszer = Object.fromEntries(FRAME_LISTS.map(([key]) => [key, readList(frame[key], `keretrendszer.${key}`, 1)]));
 
-  const notes = readObject(parsed.megjegyzes_egyeb_tevekenysegek, 'megjegyzes_egyeb_tevekenysegek');
-  const megjegyzes = Object.fromEntries(MEGJEGYZES_GROUPS.map(([key]) => [key, readList(notes[key], `megjegyzes_egyeb_tevekenysegek.${key}`, 1)]));
+  // Nem kritikus kiegészítő blokk: hiányzó vagy üres alcsoport csak figyelmeztetés (pl. télen nincs kirándulás).
+  const rawNotes = parsed.megjegyzes_egyeb_tevekenysegek;
+  const notes = rawNotes && typeof rawNotes === 'object' && !Array.isArray(rawNotes) ? rawNotes : {};
+  if (notes !== rawNotes) console.warn('[weeklySummary] Hiányzó vagy hibás megjegyzes_egyeb_tevekenysegek blokk, üres csoportokkal folytatjuk.');
+  const megjegyzes = Object.fromEntries(MEGJEGYZES_GROUPS.map(([key]) => [key, readList(notes[key], `megjegyzes_egyeb_tevekenysegek.${key}`, 1, { soft: true })]));
 
   const body = {
     tema: readText(parsed.tema, 'tema'),
@@ -103,29 +87,48 @@ function normalizeSummaryBody(parsed, payload, { withDays = false } = {}) {
     felhasznalt_irodalom: readLiterature(parsed.felhasznalt_irodalom, 'felhasznalt_irodalom')
   };
 
-  if (withDays) {
-    const days = daysOf(payload);
-    const plan = parsed.napi_beosztas;
-    if (!Array.isArray(plan) || plan.length !== days.length) {
-      throw generationError(`A napi_beosztas nem pontosan a kiválasztott ${days.length} napot tartalmazza (${days.join(', ')}).`);
-    }
-    body.napi_beosztas = plan.map((row, index) => {
-      const field = `napi_beosztas[${index}]`;
-      const entry = readObject(row, field);
-      const nap = readText(entry.nap, `${field}.nap`);
-      if (nap !== days[index]) throw generationError(`A napi_beosztas ${index + 1}. eleme nem a(z) ${days[index]} napra vonatkozik.`);
-      return {
-        nap,
-        fo_terulet: readText(entry.fo_terulet, `${field}.fo_terulet`),
-        napi_fokusz: readText(entry.napi_fokusz, `${field}.napi_fokusz`),
-        napi_cel: readText(entry.napi_cel, `${field}.napi_cel`)
-      };
-    });
-  }
+  if (withDays) body.napi_beosztas = matchDayPlan(parsed.napi_beosztas, daysOf(payload));
   return body;
 }
 
 const daysOf = selectedDaysOf;
+
+// "Hétfő (dec. 1.)", "hetfo", "HÉTFŐ, december 1." -> "hetfo" kulcs keresése a szövegben.
+const DAY_KEYS = Object.freeze(WEEKDAYS.map((day) => [day, stripAccents(day).toLowerCase()]));
+
+function dayOfLabel(label) {
+  const text = stripAccents(String(label ?? '')).toLowerCase().replace(/\([^)]*\)/g, ' ');
+  const words = text.split(/[^a-z]+/).filter(Boolean);
+  const hit = DAY_KEYS.find(([, key]) => words.includes(key));
+  return hit ? hit[0] : null;
+}
+
+// A napi beosztás sorait a kiválasztott napokhoz párosítja, sorrendtől és írásmódtól függetlenül.
+// Hiányzó nap üres fókuszt kap (figyelmeztetéssel), a nem kért napok kimaradnak; a csomag ettől nem áll le.
+function matchDayPlan(rows, days) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!Array.isArray(rows)) console.warn('[weeklySummary] A napi_beosztas hiányzik vagy nem tömb, a napok alapértelmezett fókuszt kapnak.');
+  const byDay = new Map();
+  list.forEach((row, index) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return;
+    const day = dayOfLabel(row.nap) || (list.length === days.length ? days[index] : null);
+    if (day && !byDay.has(day)) byDay.set(day, row);
+  });
+  return days.map((day) => {
+    const entry = byDay.get(day);
+    if (!entry) {
+      console.warn(`[weeklySummary] A napi_beosztas nem tartalmazza a(z) ${day} napot, üres napi fókusszal folytatjuk.`);
+      return { nap: day, fo_terulet: '', napi_fokusz: '', napi_cel: '' };
+    }
+    const field = `napi_beosztas[${day}]`;
+    return {
+      nap: day,
+      fo_terulet: readText(entry.fo_terulet, `${field}.fo_terulet`, true),
+      napi_fokusz: readText(entry.napi_fokusz, `${field}.napi_fokusz`, true),
+      napi_cel: readText(entry.napi_cel, `${field}.napi_cel`, true)
+    };
+  });
+}
 
 // Önálló „Csak heti összesítő” eredménye (is_weekly_summary) vagy a csomag keretterve (a csomag a napokat külön fűzi hozzá).
 function normalizeWeeklySummary(parsed, payload, options = {}) {
@@ -262,5 +265,5 @@ function digestOfDay(day, result) {
 module.exports = {
   WEEKDAYS, AREA_LISTS, VERSELES_GROUPS, ENEK_GROUPS, MEGJEGYZES_GROUPS, FRAME_LISTS,
   SUMMARY_MAX_OUTPUT_TOKENS, SUMMARY_TIMEOUT_MS,
-  isStandardWeekly, weeklyScopeOf, daysOf, normalizeWeeklySummary, buildSummaryPrompt, buildDayContext, digestOfDay, dayDate
+  isStandardWeekly, weeklyScopeOf, daysOf, matchDayPlan, dayOfLabel, normalizeWeeklySummary, buildSummaryPrompt, buildDayContext, digestOfDay, dayDate
 };

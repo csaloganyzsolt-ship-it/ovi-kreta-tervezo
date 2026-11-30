@@ -48,7 +48,7 @@ test('a readLiterature figyelmeztet, a kötelező (hallgatói) változat viszont
 
 test('a hibás szövegmező részletei (típus, tömb-e, max. 200 karakter) a hibán maradnak', () => {
   try {
-    readText(['x'.repeat(500)], 'cim');
+    readText([' '.repeat(500), {}], 'cim');
     assert.fail('hibát kellett volna dobnia');
   } catch (error) {
     assert.equal(error.fieldDetails.field, 'cim');
@@ -97,13 +97,16 @@ test('runWeeklyPackage: tömb alakú irodalom nem rontja el az 5 napos csomagot'
 test('runWeeklyPackage hibánál a generálási feltételek a kritikus riasztásba kerülnek', async (t) => {
   const days = ['Hétfő'];
   const request = makePayload({ duration: 'Heti', planKind: 'weekly', weeklyScope: 'package', selectedDays: days, showLiteratureAtBottom: true });
-  t.mock.method(geminiService, 'callGemini', async () => JSON.stringify({ ...makeSummary(days, 'x'), tema: ['hibás'] }));
+  let calls = 0;
+  t.mock.method(geminiService, 'callGemini', async () => { calls += 1; return JSON.stringify({ ...makeSummary(days, 'x'), tema: ['', ' '] }); });
+  t.mock.method(console, 'warn', () => {});
   const alerts = [];
   t.mock.method(mailService, 'sendAdminErrorAlert', async (alert) => { alerts.push(alert); });
   t.mock.method(console, 'error', () => {});
   const job = generationJobs.createJob({ id: `lit-fail-${Date.now()}`, ip: 'test-ip-fail', labels: ['a', 'b'] });
   await runWeeklyPackage({ job, request, settings: { ai_config: { system_prompt: 'sp' } }, model: 'm', user: { id: 'u', email: 'felh@example.hu' }, clientIp: 'test-ip-fail', reserved: 0 });
   assert.equal(job.status, 'error');
+  assert.equal(calls, 2, 'a hibás lépést egyszer újrakéri');
   assert.equal(alerts.length, 1);
   const { details } = alerts[0];
   assert.equal(details.planMode, 'weekly_package');

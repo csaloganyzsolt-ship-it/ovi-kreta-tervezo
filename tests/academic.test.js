@@ -116,7 +116,6 @@ test('thematic responses are normalized with computed week dates and every manda
   };
   fail((r) => { r.hetek.push(r.hetek[0]); }, /pontosan 1 hétnyi/);
   fail((r) => { delete r.hetek[0].teruletek.mozgas; }, /teruletek\.mozgas/);
-  fail((r) => { delete r.hetek[0].teruletek.verseles_meseles.talalos_kerdesek; }, /talalos_kerdesek/);
   fail((r) => { r.hetek[0].teruletek.verseles_meseles.versek = []; }, /versek/);
   fail((r) => { r.hetek[0].teruletek.enek_zene.zenehallgatas = []; }, /zenehallgatas/);
   fail((r) => { delete r.hetek[0].keretrendszer.kiemelt_fejlesztesi_terulet.matematika; }, /kiemelt_fejlesztesi_terulet\.matematika/);

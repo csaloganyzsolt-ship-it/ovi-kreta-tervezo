@@ -22,7 +22,7 @@ const invoiceService = require('./services/invoiceService');
 const { SUPPORT_EMAIL, TURNSTILE_SITE_KEY, SUPABASE_PUBLIC_URL, SUPABASE_PUBLISHABLE_KEY, barionPixelId, SITE_ASSETS, SEO_FILES, CONTENT_SECURITY_POLICY, publicCompany, getBillingProfile } = require('./services/siteConstants');
 const { validateGeneratePayload } = require('./services/generateValidation');
 const { WEEKDAYS, selectedDaysOf } = require('./services/weeklyScope');
-const { generationError, readText, readLiterature, readStringArray, clampRows, normalizeTable } = require('./services/responseReaders');
+const { generationError, readText, readLiterature, readStringArray, clampRows, normalizeTable, parseModelJson, normalizeKeys } = require('./services/responseReaders');
 const { generationConditions, errorDetails } = require('./services/errorContext');
 const academicPlan = require('./services/academicPlan');
 const { APA7_RULE } = require('./services/literatureRules');
@@ -445,18 +445,9 @@ ${buildLiteratureSwitchLine(settings)}
 Válasz: egyetlen valid JSON objektum, markdown nélkül. Szövegmezők: ${RESPONSE_TEXT_FIELDS.join(', ')}. Szövegtömbök: modszerek, eszkozok. A kidolgozas_tablazat objektumtömb, sorainak mezői: ido (szöveg), tevekenyseg_menete (bekezdések szövegtömbje), modszerek_megjegyzesek (szöveg). Minden mezőt adj vissza.`;
 }
 
-function safeParseJson(rawText) {
-  if (rawText && typeof rawText === 'object') return rawText;
-  if (typeof rawText !== 'string' || !rawText.trim()) return null;
-  try {
-    return JSON.parse(rawText);
-  } catch (_error) {
-    return null;
-  }
-}
-
 function normalizeResponse(rawText, payload = {}) {
-  const parsed = safeParseJson(rawText);
+  // Markdown-keret és kísérőszöveg levágása, majd egységes (ékezet nélküli, snake_case) kulcsnevek minden szinten.
+  const parsed = normalizeKeys(parseModelJson(rawText));
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw generationError('A Gemini API válasza nem valid JSON objektum. Nem készült dokumentum.');
   }
@@ -556,6 +547,37 @@ function releaseUnits(count) {
 }
 
 
+// A felhasználónak is megmutatható hibakódok (a többinél csak általános üzenet megy ki, a részlet a naplóba).
+const USER_FACING_STATUSES = Object.freeze([400, 403, 422, 429, 503]);
+
+// Generálási hiba naplózása és admin riasztása a generálási feltételekkel és a hibás AI-mező részleteivel.
+function reportGenerationFailure({ operation, context, error, request, user, extra = {} }) {
+  const details = errorDetails(error, request, { ...extra, userEmail: user?.email });
+  logger.error(context, error, { email: user?.email, details });
+  mailService.sendAdminErrorAlert({ operation, error, email: user?.email, details })
+    .catch((alertErr) => console.warn('Admin error alert failed:', alertErr.message));
+  return details;
+}
+
+// A heti csomag egy lépése: Gemini-hívás + normalizálás. Ha a válasz nem olvasható (JSON vagy mezőhiba),
+// egyszer automatikusan újrakérjük, hogy egy egyszeri AI-baki ne vigye el a már elkészült napokat.
+const PACKAGE_STEP_ATTEMPTS = 2;
+async function runPackageStep(label, prompt, options, normalize) {
+  let lastError;
+  for (let attempt = 1; attempt <= PACKAGE_STEP_ATTEMPTS; attempt += 1) {
+    const raw = await callGemini(prompt, options);
+    try {
+      return normalize(raw);
+    } catch (error) {
+      lastError = error;
+      if (attempt < PACKAGE_STEP_ATTEMPTS) {
+        console.warn(`[weekly_package] ${label}: a válasz nem olvasható (${error.message}), újrakérés (${attempt + 1}/${PACKAGE_STEP_ATTEMPTS}).`);
+      }
+    }
+  }
+  throw lastError;
+}
+
 // Teljes heti csomag: 1 heti összesítő + napi tervek, láncolt Gemini-hívásokkal a háttérben (a státuszt a GET /api/generate/:id/status adja).
 async function runWeeklyPackage({ job, request, settings, model, user, clientIp, reserved }) {
   let used = 0;
@@ -564,15 +586,15 @@ async function runWeeklyPackage({ job, request, settings, model, user, clientIp,
     const base = {
       model,
       systemPrompt: settings.ai_config.system_prompt,
-      blacklist: normalizeFreeText(request.blacklist)
+      blacklist: normalizeFreeText(request.blacklist),
+      temperature: settings.ai_config.temperature
     };
 
     generationJobs.startStep(job, 0);
-    const summaryRaw = await callGemini(buildPrompt(request), {
+    const summaryResult = await runPackageStep('Heti összesítő', buildPrompt(request), {
       ...base, maxOutputTokens: weeklySummary.SUMMARY_MAX_OUTPUT_TOKENS, timeoutMs: weeklySummary.SUMMARY_TIMEOUT_MS
-    });
+    }, (raw) => normalizeResponse(raw, request));
     used += 1;
-    const summaryResult = normalizeResponse(summaryRaw, request);
     const osszesito = summaryResult.heti_osszesito;
     generationJobs.finishStep(job, 0);
 
@@ -596,9 +618,8 @@ async function runWeeklyPackage({ job, request, settings, model, user, clientIp,
         elozmeny: ''
       };
       const dayContext = weeklySummary.buildDayContext({ osszesito, day, index, total: days.length, previous });
-      const dayRaw = await callGemini(buildPrompt(dayRequest, { dayContext }), base);
+      const dayResult = await runPackageStep(day, buildPrompt(dayRequest, { dayContext }), base, (raw) => normalizeResponse(raw, dayRequest));
       used += 1;
-      const dayResult = normalizeResponse(dayRaw, dayRequest);
       const assignment = (osszesito.napi_beosztas || []).find((row) => row.nap === day) || {};
       napok.push({ ...dayResult, nap_neve: day, datum: dayRequest.dateValue || '', napi_fokusz: assignment.napi_fokusz || '' });
       previous.push(weeklySummary.digestOfDay(day, dayResult));
@@ -621,13 +642,12 @@ async function runWeeklyPackage({ job, request, settings, model, user, clientIp,
     generationJobs.completeJob(job, output);
   } catch (error) {
     const status = error.status || 500;
-    const details = errorDetails(error, request, { model, clientIp, status, userEmail: user?.email, planMode: 'weekly_package' });
-    logger.error('generation_failed', error, { email: user?.email, details });
-    mailService.sendAdminErrorAlert({
-      operation: 'Heti csomag generálás (Gemini)', error, email: user?.email, details
-    }).catch((alertErr) => console.warn('Admin error alert failed:', alertErr.message));
+    reportGenerationFailure({
+      operation: 'Heti csomag generálás (Gemini)', context: 'generation_failed', error, request, user,
+      extra: { model, clientIp, status, planMode: 'weekly_package' }
+    });
     generationJobs.failJob(job, {
-      message: [400, 403, 429, 503].includes(status) ? (error.message || 'A generálás sikertelen volt.') : 'A generálás sikertelen volt.',
+      message: USER_FACING_STATUSES.includes(status) ? (error.message || 'A generálás sikertelen volt.') : 'A generálás sikertelen volt.',
       status
     });
   } finally {
@@ -646,7 +666,11 @@ app.post('/api/generate', generateLimiter, async (req, res) => {
   }
   activeGenerationsByIp.add(clientIp);
 
+  // A riasztáshoz és naplóhoz: bejelentkezett felhasználó (nem blokkol; vendégnél null) és a validált kérés.
+  let user = null;
+  let request;
   try {
+    user = await authService.optionalUser(req);
     const rawPayload = req.body || {};
     if (typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
       throw generationError('A generálási beállításoknak JSON objektumnak kell lenniük.', 400);
@@ -661,7 +685,7 @@ app.post('/api/generate', generateLimiter, async (req, res) => {
     }
 
     // Fehérlistás validáció: innentől csak az ellenőrzött, ismert mezők másolata él tovább.
-    const request = validateGeneratePayload(rawPayload);
+    request = validateGeneratePayload(rawPayload);
 
     // Cloudflare Turnstile token ellenőrzése (opcionális, csak ha TURNSTILE_SECRET_KEY be van állítva)
     const turnstileValid = await verifyTurnstileToken(payload.turnstileToken, clientIp, process.env);
@@ -706,7 +730,6 @@ app.post('/api/generate', generateLimiter, async (req, res) => {
           error: 'Már folyamatban van egy heti csomag generálása erről az IP-címről. Kérjük, várd meg a befejezést!'
         });
       }
-      const user = await authService.optionalUser(req);
       runWeeklyPackage({ job, request, settings, model, user, clientIp, reserved });
       return res.status(202).json({ success: true, async: true, generationId, ...generationJobs.publicView(job) });
     }
@@ -725,26 +748,34 @@ app.post('/api/generate', generateLimiter, async (req, res) => {
         model,
         systemPrompt: settings.ai_config.system_prompt,
         blacklist: normalizeFreeText(request.blacklist),
+        temperature: settings.ai_config.temperature,
         maxOutputTokens: academicPlan.isAcademic(request) ? academicPlan.MAX_ACADEMIC_OUTPUT_TOKENS : (weeklyScope(request) ? weeklySummary.SUMMARY_MAX_OUTPUT_TOKENS : undefined),
         timeoutMs: academicPlan.isAcademic(request) ? academicPlan.ACADEMIC_TIMEOUT_MS : (weeklyScope(request) ? weeklySummary.SUMMARY_TIMEOUT_MS : undefined)
       });
     } catch (error) {
       releaseDailyGeneration();
-      const details = errorDetails(error, request, { model, clientIp, userEmail: req.user?.email, timeout: /timeout|időtúl|abort/i.test(error.message) });
-      logger.error('ai_generation', error, { email: req.user?.email, details });
-      mailService.sendAdminErrorAlert({
-        operation: 'Tervezet generálás (Gemini)',
-        error,
-        email: req.user?.email,
-        details
-      }).catch((alertErr) => console.warn('Admin error alert failed:', alertErr.message));
+      reportGenerationFailure({
+        operation: 'Tervezet generálás (Gemini)', context: 'ai_generation', error, request, user,
+        extra: { model, clientIp, timeout: /timeout|időtúl|abort/i.test(error.message) }
+      });
+      error.alerted = true;
       throw error;
     }
-    const result = normalizeResponse(rawText, request);
+    let result;
+    try {
+      result = normalizeResponse(rawText, request);
+    } catch (error) {
+      // Mezőhiba (pl. hibás típusú AI-válasz): ugyanúgy riasztunk, a generálási feltételekkel és a fieldDetails-szel.
+      reportGenerationFailure({
+        operation: 'Tervezet feldolgozás (Gemini-válasz)', context: 'ai_response_invalid', error, request, user,
+        extra: { model, clientIp, status: error.status || 500 }
+      });
+      error.alerted = true;
+      throw error;
+    }
     const generationId = newServerGenerationId();
     telemetryService.logEvent('document_generated', { metadata: { plan_mode: getPlanKind(request), age_group: request.group, theme_category: request.theme } });
     // Bejelentkezett felhasználónál a terv a fiókjához kötődik; token nélkül (vendég mód) vagy érvénytelen tokennel semmi nem változik.
-    const user = await authService.optionalUser(req);
     planStore.savePlan(generationId, { ...result, request, generationId }, user ? { userId: user.id, email: user.email } : undefined);
 
     console.info('Generated document:', result.is_thematic
@@ -767,10 +798,11 @@ app.post('/api/generate', generateLimiter, async (req, res) => {
   } catch (error) {
     const reason = error?.message || 'Unknown backend error';
     const status = error.status || 500;
-    logger.error('generation_failed', error, { details: { status, clientIp } });
-    // Csak a felhasználónak szánt üzenetek (400/403/429/503) mennek vissza; a belső backend/API részletek csak a naplóba.
+    // A már riasztott (Gemini/feldolgozási) hibák részletes naplója megvan; itt csak a többi hiba kerül a naplóba, kontextussal.
+    if (!error.alerted) logger.error('generation_failed', error, { email: user?.email, details: errorDetails(error, request, { status, clientIp }) });
+    // Csak a felhasználónak szánt üzenetek (400/403/422/429/503) mennek vissza; a belső backend/API részletek csak a naplóba.
     const body = { success: false, error: 'A generálás sikertelen volt.' };
-    if ([400, 403, 429, 503].includes(status)) body.details = reason;
+    if (USER_FACING_STATUSES.includes(status)) body.details = reason;
     return res.status(status).json(body);
   } finally {
     activeGenerationsByIp.delete(clientIp);
