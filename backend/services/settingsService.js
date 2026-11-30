@@ -7,6 +7,7 @@ const supabase = require('./supabaseService');
 const { setActiveBillingProfile } = require('./siteConstants');
 const plannerConfig = require('./plannerConfigDefaults');
 const auditLog = require('./auditLog');
+const fieldHelp = require('./fieldHelpDefaults');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_SYSTEM_PROMPT = require('./defaultSystemPrompt');
@@ -65,6 +66,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   payment_provider: 'barion',
   // Csak az alapértéktől eltérő rész tárolódik (lásd plannerConfigDefaults.js).
   planner_config: Object.freeze({ texts: Object.freeze({}), optionLists: Object.freeze({}) }),
+  // A tervező (?) súgóinak felülírásai (csak az alapértéktől eltérő mezők; az üres szöveg elrejti a gombot), lásd fieldHelpDefaults.js.
+  field_help: Object.freeze({}),
   // Admin által szerkeszthető jogi dokumentumok (alapértelmezés: a site.js beépített szövege) és a hozzájárulási verzió (üres: a kódbeli CONSENT_VERSION).
   legal_documents: Object.freeze(Object.fromEntries(LEGAL_DOC_KEYS.map((key) => [key, Object.freeze({ mode: 'default', custom_html: '', iframe_url: '', updated_at: '' })]))),
   consent_version: ''
@@ -144,6 +147,7 @@ function normalizeRows(rows) {
   out.tracking_config = Object.fromEntries(TRACKING_KEYS.map((key) => [key, isValidTrackingValue(key, out.tracking_config[key]) ? out.tracking_config[key] : DEFAULT_SETTINGS.tracking_config[key]]));
   out.maintenance_mode = out.maintenance_mode === true;
   out.legal_documents = normalizeLegalDocuments(out.legal_documents);
+  out.field_help = fieldHelp.normalizeStored(out.field_help);
   out.consent_version = typeof out.consent_version === 'string' && CONSENT_VERSION_PATTERN.test(out.consent_version) ? out.consent_version : '';
   if (!BILLING_PROFILE_TYPES.includes(out.billing_profile)) out.billing_profile = defaults().billing_profile;
   if (!PAYMENT_PROVIDERS.includes(out.payment_provider)) out.payment_provider = defaults().payment_provider;
@@ -413,6 +417,14 @@ function validatePatch(patch, current, options = {}) {
     const version = patch.consent_version.trim();
     if (version && !CONSENT_VERSION_PATTERN.test(version)) throw new SettingsError('A hozzájárulási verzió legfeljebb 32 karakter lehet (betű, szám, pont, kötőjel, alsóvonás). Üresen hagyva a beépített verzió érvényes.');
     updates.consent_version = version;
+  }
+  if ('field_help' in patch) {
+    try {
+      updates.field_help = fieldHelp.applyFieldHelpPatch(current.field_help, patch.field_help);
+    } catch (error) {
+      if (error instanceof fieldHelp.FieldHelpError) throw new SettingsError(error.message);
+      throw error;
+    }
   }
   if ('planner_config' in patch) {
     try {

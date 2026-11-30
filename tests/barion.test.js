@@ -654,7 +654,7 @@ test('a pending Barion payment is checked once more on the next page load, silen
   assert.equal(stillPending.window.localStorage.getItem('oviKretaPendingBarion'), SESSION);
 
   const none = await loadReturn(t, { search: '', pendingKey: false, answers: () => Response.json({}) });
-  assert.equal(none.calls.filter((call) => !/\/api\/(config|theme-suggestions)/.test(String(call.url))).length, 0, 'függő fizetés nélkül nincs hálózati hívás (a nyilvános konfiguráció és a téma-ajánlók kivételével)');
+  assert.equal(none.calls.filter((call) => !/\/api\/(config|theme-suggestions|field-help)/.test(String(call.url))).length, 0, 'függő fizetés nélkül nincs hálózati hívás (a nyilvános konfiguráció, a téma-ajánlók és az űrlap-súgók kivételével)');
 });
 
 test('the price texts mention the academic price consistently on the landing page, the legal texts and the JSON-LD', () => {

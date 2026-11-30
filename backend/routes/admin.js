@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const fieldHelp = require('../services/fieldHelpDefaults');
 const { rateLimit } = require('express-rate-limit');
 const supabase = require('../services/supabaseService');
 const { requireAdmin } = require('../services/authService');
@@ -247,6 +248,16 @@ router.delete('/admin/theme-suggestions/:id', handle('A téma törlése', async 
   return result;
 }));
 // Tervező űrlap (Zöld szövegek és Sárga opciólisták): mentés és visszaállítás naplózva (Rendszernapló → Módosítási napló).
+// A tervező (?) súgóbuborékai: szekciónként a gyári és az érvényes szöveg; mentés mezőnként, visszaállítás mezőnként (null) vagy egyben (resetAll).
+router.get('/admin/field-help', handle('Az űrlap-súgók lekérdezése', async () => {
+  const settings = await settingsService.getSettings({ force: true });
+  return fieldHelp.adminView(settings.field_help);
+}));
+router.put('/admin/field-help', handle('Az űrlap-súgók mentése', async (client, req) => {
+  const settings = await settingsService.updateSettings(client, { field_help: req.body }, req.user?.email);
+  logger.info('admin_settings', 'Űrlap-súgók módosítva', { details: { keys: Object.keys(req.body?.help || {}), resetAll: req.body?.resetAll === true, admin: req.user?.email } });
+  return fieldHelp.adminView(settings.field_help);
+}));
 router.get('/admin/planner-config', handle('A tervező-konfiguráció lekérdezése', async () => {
   const { plannerConfig } = settingsService;
   const settings = await settingsService.getSettings({ force: true });

@@ -28,6 +28,7 @@ const academicPlan = require('./services/academicPlan');
 const { APA7_RULE } = require('./services/literatureRules');
 const telemetryService = require('./services/telemetryService');
 const settingsService = require('./services/settingsService');
+const fieldHelp = require('./services/fieldHelpDefaults');
 const themeSuggestions = require('./services/themeSuggestionsService');
 const barionService = require('./services/barionService');
 const { billingStatus } = require('./services/billingStatus');
@@ -186,6 +187,19 @@ app.get('/api/theme-suggestions', async (req, res) => {
 });
 
 // Nyilvános beállítások a frontendnek: árak, karbantartás, az aktív cégprofil és fizetési szolgáltató. A rendszerprompt és az AI-konfiguráció soha nem kerül ki.
+// A tervező (?) súgószövegei: gyári szöveg + Admin-felülírás. A beállítások 5 perces szerveroldali gyorsítótárából jön,
+// a böngésző 60 másodpercig újrahasználhatja. Adatbázishiba esetén a gyári szövegek mennek ki (a súgó nem kritikus), hangos naplóval.
+app.get('/api/field-help', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  try {
+    const settings = await settingsService.getSettings();
+    res.json({ success: true, help: fieldHelp.effectiveFieldHelp(settings.field_help) });
+  } catch (error) {
+    logger.error('settings', error, { details: { endpoint: '/api/field-help' } });
+    res.json({ success: true, fallback: true, help: fieldHelp.effectiveFieldHelp({}) });
+  }
+});
+
 app.get('/api/config', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {

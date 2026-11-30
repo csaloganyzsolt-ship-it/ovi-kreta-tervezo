@@ -1210,6 +1210,112 @@ test('admin.js: log rows stay compact, open a detail block with every section, r
   assert.equal(toggles[0].textContent, 'Részletek ▾');
 });
 
+// ---------- Űrlap súgók (?) ----------
+
+test('field help: GET /api/field-help serves the defaults, PUT /api/admin/field-help overrides, hides with "", resets, and is admin-only', async (t) => {
+  const settingsService = require('../backend/services/settingsService');
+  const { DEFAULT_FIELD_HELP, FIELD_HELP_KEYS } = require('../backend/services/fieldHelpDefaults');
+  settingsService.invalidate();
+  t.after(() => settingsService.invalidate());
+  const client = useAdminEnv(t, fakeAdmin({ profiles: adminProfiles(), system_logs: [] }));
+  const base = await listen(t);
+
+  const publicHelp = async () => (await (await fetch(`${base}/api/field-help`)).json()).help;
+  const initial = await publicHelp();
+  assert.deepEqual(Object.keys(initial).sort(), [...FIELD_HELP_KEYS].sort());
+  assert.deepEqual(initial, { ...DEFAULT_FIELD_HELP });
+
+  // Jogosultság: vendég és nem admin felhasználó nem olvashat és nem írhat.
+  assert.equal((await call(base, '/api/admin/field-help')).status, 401);
+  assert.equal((await call(base, '/api/admin/field-help', { token: 'token-bob' })).status, 403);
+  assert.equal((await call(base, '/api/admin/field-help', { method: 'PUT', token: 'token-bob', body: { help: { theme: 'x' } } })).status, 403);
+
+  const view = await (await call(base, '/api/admin/field-help', { token: 'token-admin' })).json();
+  assert.equal(view.maxLength, 600);
+  assert.deepEqual(view.sections.map((section) => section.id), ['step1', 'step2', 'step3', 'advanced']);
+  const theme = view.sections[0].fields.find((field) => field.key === 'theme');
+  assert.equal(theme.label, 'Téma / projekt címe');
+  assert.equal(theme.text, DEFAULT_FIELD_HELP.theme);
+  assert.equal(theme.customized, false);
+
+  // Felülírás (HTML-tag nélkül, tiszta szövegként), elrejtés üres szöveggel.
+  const saved = await call(base, '/api/admin/field-help', { method: 'PUT', token: 'token-admin', body: { help: { theme: '  Írd ide a <b>hét</b> témáját!<script>alert(1)</script> ', ikt: '' } } });
+  assert.equal(saved.status, 200);
+  const savedView = await saved.json();
+  const savedTheme = savedView.sections[0].fields.find((field) => field.key === 'theme');
+  assert.equal(savedTheme.text, 'Írd ide a hét témáját!alert(1)');
+  assert.equal(savedTheme.customized, true);
+  const stored = client.db.system_settings.find((row) => row.key === 'field_help');
+  assert.deepEqual(stored.value, { theme: 'Írd ide a hét témáját!alert(1)', ikt: '' }, 'csak az eltérések tárolódnak');
+  const afterSave = await publicHelp();
+  assert.equal(afterSave.theme, 'Írd ide a hét témáját!alert(1)');
+  assert.equal(afterSave.ikt, '', 'az üres szöveg megmarad üresnek (a (?) rejtve)');
+  assert.equal(afterSave.group, DEFAULT_FIELD_HELP.group);
+
+  // Hibás kérések: túl hosszú szöveg, ismeretlen mező, nem szöveg.
+  const tooLong = await call(base, '/api/admin/field-help', { method: 'PUT', token: 'token-admin', body: { help: { theme: 'a'.repeat(601) } } });
+  assert.equal(tooLong.status, 400);
+  assert.match((await tooLong.json()).error, /600 karakter/);
+  assert.equal((await call(base, '/api/admin/field-help', { method: 'PUT', token: 'token-admin', body: { help: { nincsIlyen: 'x' } } })).status, 400);
+  assert.equal((await call(base, '/api/admin/field-help', { method: 'PUT', token: 'token-admin', body: { help: { theme: 42 } } })).status, 400);
+  assert.equal((await publicHelp()).theme, 'Írd ide a hét témáját!alert(1)', 'a hibás kérés nem írt felül semmit');
+
+  // Mezőnkénti visszaállítás (null vagy a gyári szöveg), majd minden visszaállítása.
+  await call(base, '/api/admin/field-help', { method: 'PUT', token: 'token-admin', body: { help: { theme: null, group: DEFAULT_FIELD_HELP.group } } });
+  assert.deepEqual(client.db.system_settings.find((row) => row.key === 'field_help').value, { ikt: '' });
+  assert.equal((await publicHelp()).theme, DEFAULT_FIELD_HELP.theme);
+  await call(base, '/api/admin/field-help', { method: 'PUT', token: 'token-admin', body: { resetAll: true } });
+  assert.deepEqual(client.db.system_settings.find((row) => row.key === 'field_help').value, {});
+  assert.deepEqual(await publicHelp(), { ...DEFAULT_FIELD_HELP });
+  assert.ok(client.db.system_logs.some((row) => row.context === 'admin_settings' && /Űrlap-súgók/.test(row.message)));
+});
+
+test('admin.js: the field help tab groups the fields by step, edits, resets one field and saves only the changes', async (t) => {
+  const { adminView, DEFAULT_FIELD_HELP } = require('../backend/services/fieldHelpDefaults');
+  const puts = [];
+  let stored = { group: 'Saját korcsoport-súgó' };
+  const { document } = await loadPage(t, { routes: {
+    '/api/admin/me': ME, '/api/admin/stats': () => [STATS],
+    '/api/admin/field-help': (method, body) => {
+      if (method === 'PUT') {
+        puts.push(body);
+        stored = { ...stored };
+        for (const [key, value] of Object.entries(body.help || {})) { if (value === null) delete stored[key]; else stored[key] = value; }
+        if (body.resetAll) stored = {};
+      }
+      return [{ success: true, ...adminView(stored) }];
+    }
+  } });
+  document.getElementById('tabFieldHelp').click();
+  await tick();
+  const sections = [...document.querySelectorAll('#fieldHelpSections .field-help-admin-section > h3')].map((node) => node.textContent);
+  assert.deepEqual(sections, ['1. lépés – Miről szól a hét/nap?', '2. lépés – Kiknek tervezünk?', '3. lépés – Mit szeretnénk látni?', '3. lépés – Speciális beállítások']);
+  const area = (key) => document.getElementById(`fieldHelp-${key}`);
+  const fieldBox = (key) => area(key).closest('.field-help-admin-field');
+  assert.equal(area('group').value, 'Saját korcsoport-súgó');
+  assert.equal(fieldBox('group').querySelector('.planner-badge').hidden, false, 'a módosított mező jelölve');
+  assert.equal(fieldBox('theme').querySelector('.planner-badge').hidden, true);
+  assert.match(fieldBox('theme').textContent, /Hagyd üresen, ha el szeretnéd rejteni a \(\?\) ikont/);
+
+  // Alaphelyzet: visszaírja a gyári szöveget.
+  fieldBox('group').querySelector('.planner-reset').click();
+  assert.equal(area('group').value, DEFAULT_FIELD_HELP.group);
+  // Elrejtés: üres szöveg.
+  area('ikt').value = '';
+  area('ikt').dispatchEvent(new document.defaultView.Event('input'));
+  assert.equal(fieldBox('ikt').querySelector('.admin-badge-off').hidden, false, 'a rejtett (?) jelölve');
+  document.getElementById('fieldHelpSave').click();
+  await tick();
+  assert.deepEqual(puts, [{ help: { group: null, ikt: '' } }], 'csak a változások mennek, a gyári szöveg visszaállításként (null)');
+  assert.equal(document.getElementById('fieldHelpStatus').textContent, 'Mentve. A tervezőben néhány percen belül megjelenik.');
+  assert.equal(area('ikt').value, '');
+
+  document.getElementById('fieldHelpResetAll').click();
+  await tick();
+  assert.deepEqual(puts[1], { resetAll: true });
+  assert.equal(area('ikt').value, DEFAULT_FIELD_HELP.ikt);
+});
+
 test('POST /api/admin/support/coupon creates a single-use SORRY-XXXXXX 100% coupon for the user', async (t) => {
   const client = useAdminEnv(t, fakeAdmin({ profiles: adminProfiles(), system_logs: [] }));
   const base = await listen(t);

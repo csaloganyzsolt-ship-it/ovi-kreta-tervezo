@@ -47,6 +47,7 @@
               <button type="button" role="tab" class="profile-tab" id="tabReviews" data-admin-tab="reviews" aria-selected="false" aria-controls="panelReviews">Értékelések <span class="admin-nav-badge" id="reviewsBadge" hidden></span></button>
               <button type="button" role="tab" class="profile-tab" id="tabThemes" data-admin-tab="themes" aria-selected="false" aria-controls="panelThemes">Téma-ajánlók</button>
               <button type="button" role="tab" class="profile-tab" id="tabPlanner" data-admin-tab="planner" aria-selected="false" aria-controls="panelPlanner">Tervező űrlap</button>
+              <button type="button" role="tab" class="profile-tab" id="tabFieldHelp" data-admin-tab="fieldHelp" aria-selected="false" aria-controls="panelFieldHelp">Űrlap súgók (?)</button>
               <button type="button" role="tab" class="profile-tab" id="tabNewsletter" data-admin-tab="newsletter" aria-selected="false" aria-controls="panelNewsletter">Hírlevél</button>
               <button type="button" role="tab" class="profile-tab" id="tabLogs" data-admin-tab="logs" aria-selected="false" aria-controls="panelLogs">Rendszernapló</button>
               <button type="button" role="tab" class="profile-tab" id="tabSettings" data-admin-tab="settings" aria-selected="false" aria-controls="panelSettings">Beállítások</button>
@@ -422,6 +423,20 @@
             </div>
             <p class="profile-error" id="plannerError" role="alert" hidden></p>
             <div id="plannerSections"></div>
+          </section>
+
+          <section class="profile-panel" id="panelFieldHelp" role="tabpanel" aria-labelledby="tabFieldHelp" hidden>
+            <h2>Űrlap súgók (?)</h2>
+            <p class="profile-hint">A tervező mezői melletti (?) buborékok szövegei, lépésenként csoportosítva. Egyszerű szöveg (HTML nélkül), mezőnként legfeljebb 600 karakter. Ha egy szöveget üresen hagysz és mentesz, annál a mezőnél eltűnik a (?) ikon; az „Alaphelyzet” gomb visszaírja a gyári szöveget. A változás néhány percen belül megjelenik a tervezőben.</p>
+            <div class="admin-listbar">
+              <p class="profile-hint" id="fieldHelpStatus" role="status"></p>
+              <span class="admin-listbar-tools">
+                <button type="button" class="profile-btn primary" id="fieldHelpSave">Súgók mentése</button>
+                <button type="button" class="profile-btn" id="fieldHelpResetAll">Minden visszaállítása</button>
+              </span>
+            </div>
+            <p class="profile-error" id="fieldHelpError" role="alert" hidden></p>
+            <div id="fieldHelpSections"></div>
           </section>
 
           <section class="profile-panel" id="panelThemes" role="tabpanel" aria-labelledby="tabThemes" hidden>

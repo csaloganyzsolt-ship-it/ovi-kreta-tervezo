@@ -66,7 +66,7 @@
             <p class="subhead" data-cfg-text="step1Subhead">Téma és időkeret: add meg, mikorra és miről készüljön a tervezet.</p>
 
             <div class="plan-mode-block" id="planModeBlock">
-              <span class="plan-mode-label" id="planModeLabel">Milyen típusú tervezetet készítsünk?</span>
+              <div class="field-label-row"><span class="plan-mode-label" id="planModeLabel">Milyen típusú tervezetet készítsünk?</span><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="planMode">?</button></div>
               <div class="plan-mode-cards" role="group" aria-labelledby="planModeLabel">
                 <button class="plan-mode-card active" type="button" data-plan-mode="standard" aria-pressed="true">
                   <span class="plan-mode-title">Óvodai tervezet</span>
@@ -122,7 +122,7 @@
               </div>
 
               <div class="field full">
-                <label>Korábbi terv betöltése</label>
+                <div class="field-label-row"><label>Korábbi terv betöltése</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="previousPlan">?</button></div>
                 <button class="btn secondary" id="loadPreviousBtn" type="button">Korábbi terv betöltése</button>
                 <div class="history-panel" id="historyPanel"></div>
               </div>
@@ -136,7 +136,7 @@
               </div>
 
               <div class="field full">
-                <label data-cfg-text="durationLabel">Időtartam</label>
+                <div class="field-label-row"><label data-cfg-text="durationLabel">Időtartam</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="duration">?</button></div>
                 <div class="segmented" data-group="duration">
                   <button class="segment active" type="button" data-group="duration" data-value="Napi">Napi</button>
                   <button class="segment" type="button" data-group="duration" data-value="Heti">Heti</button>
@@ -165,7 +165,7 @@
               </div>
 
               <div class="field full">
-                <label data-cfg-text="dateLabel">Időpont</label>
+                <div class="field-label-row"><label data-cfg-text="dateLabel">Időpont</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="date">?</button></div>
                 <div class="field date-inline" id="dateFieldWrapper">
                   <input type="date" id="dailyDateField" data-field="date-value" placeholder="Válassz dátumot" />
                   <input type="week" id="weeklyDateField" data-field="week-value" placeholder="Válassz hetet" style="display:none;" />
@@ -173,7 +173,7 @@
               </div>
 
                             <div class="field">
-                <label data-cfg-text="groupLabel">Korcsoport</label>
+                <div class="field-label-row"><label data-cfg-text="groupLabel">Korcsoport</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="group">?</button></div>
                 <select data-field="group" data-cfg-options="group">
                   <option value="Kiscsoport" data-option-id="kiscsoport">Kiscsoport</option>
                   <option value="Középső csoport" data-option-id="kozepso">Középső csoport</option>
@@ -183,13 +183,13 @@
               </div>
 
               <div class="field full">
-                <label data-cfg-text="themeLabel">Téma / projekt címe</label>
+                <div class="field-label-row"><label data-cfg-text="themeLabel">Téma / projekt címe</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="theme">?</button></div>
                 <input type="text" data-field="theme" placeholder="Pl.: Gesztenye gyűjtés" />
                 <small class="field-hint">A szabad szöveges mezőkbe ne írd be gyermekek valódi nevét vagy más személyes adatát.</small>                <div class="theme-suggestions u-mt-12" id="themeSuggestions"></div>
               </div>
 
               <div class="field full">
-                <label for="tevekenysegForma" data-cfg-text="tevekenysegFormaLabel">Tevékenységi forma</label>
+                <div class="field-label-row"><label for="tevekenysegForma" data-cfg-text="tevekenysegFormaLabel">Tevékenységi forma</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="tevekenysegForma">?</button></div>
                 <select id="tevekenysegForma" data-field="tevekenyseg-forma" data-cfg-options="tevekenysegForma">
                   <option value="Kezdeményezett tevékenység (kötetlen)" data-option-id="kezdemenyezett" selected>Kezdeményezett tevékenység (kötetlen)</option>
                   <option value="Irányított / szervezett foglalkozás (kötött)" data-option-id="iranyitott">Irányított / szervezett foglalkozás (kötött)</option>
@@ -198,7 +198,7 @@
               </div>
 
               <div class="field full" id="dailyFocusAreaField">
-                <label data-cfg-text="focusAreasLabel">Melyik nevelési területek lesznek fókuszban?</label>
+                <div class="field-label-row"><label data-cfg-text="focusAreasLabel">Melyik nevelési területek lesznek fókuszban?</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="focusAreas">?</button></div>
                 <div class="check-grid focus-area-grid">
                   <div class="focus-area-card" data-area-card="Verselés, mesélés">
                     <label class="check-item"><input type="checkbox" data-focus-area="Verselés, mesélés" /> Verselés, mesélés</label>
@@ -298,7 +298,7 @@
               </div>
 
               <div class="field">
-                <label data-cfg-text="kindergartenProfileLabel">Óvoda arculata (opcionális)</label>
+                <div class="field-label-row"><label data-cfg-text="kindergartenProfileLabel">Óvoda arculata (opcionális)</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="kindergartenProfile">?</button></div>
                 <input type="text" data-field="kindergarten-profile" placeholder="pl. Zöld Óvoda, néphagyományőrző, Boldog Óvoda, mozgásfejlesztő..." data-cfg-placeholder="kindergartenProfilePlaceholder" />
               </div>
 
@@ -313,7 +313,7 @@
               </div>
 
               <div class="field full">
-                <label data-cfg-text="customNoteLabel">Saját megjegyzés / egyéni kiegészítés</label>
+                <div class="field-label-row"><label data-cfg-text="customNoteLabel">Saját megjegyzés / egyéni kiegészítés</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="customNote">?</button></div>
                 <textarea data-field="custom-note" placeholder="Pl.: A csoport sokat mozog, ezért több mozgásos bevezető játékot szeretnék beépíteni." data-cfg-placeholder="customNotePlaceholder"></textarea>
               </div>
             </div>
@@ -325,12 +325,12 @@
 
             <div class="field-grid">
               <div class="field">
-                <label data-cfg-text="childCountLabel">Hány gyerek van a csoportban?</label>
+                <div class="field-label-row"><label data-cfg-text="childCountLabel">Hány gyerek van a csoportban?</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="childCount">?</button></div>
                 <input type="number" min="1" step="1" data-field="child-count" placeholder="Pl.: 20" data-cfg-placeholder="childCountPlaceholder" />
               </div>
 
               <div class="field full">
-                <label id="energyLabel" data-cfg-text="energyLabel">Milyen a csoport hangulata, mozgékonysága?</label>
+                <div class="field-label-row"><label id="energyLabel" data-cfg-text="energyLabel">Milyen a csoport hangulata, mozgékonysága?</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="energy">?</button></div>
                 <div class="segmented" data-group="energy" data-cfg-options="energyLevel" role="group" aria-labelledby="energyLabel">
                   <button class="segment" type="button" data-group="energy" data-option-id="nyugodt" data-value="Nyugodt, kiegyensúlyozott">Nyugodt, kiegyensúlyozott</button>
                   <button class="segment active" type="button" data-group="energy" data-option-id="atlagos" data-value="Átlagos">Átlagos</button>
@@ -339,7 +339,7 @@
               </div>
 
               <div class="field full">
-                <label data-cfg-text="preschoolersLabel">Iskola-előkészítős gyermekek</label>
+                <div class="field-label-row"><label data-cfg-text="preschoolersLabel">Iskola-előkészítős gyermekek</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="preschoolers">?</button></div>
                 <div class="toggle-row">
                   <span>Van/Nincs</span>
                   <label class="switch">
@@ -350,7 +350,7 @@
               </div>
 
               <div class="field full">
-                <label data-cfg-text="specialNeedsLabel">Speciális nevelési igények</label>
+                <div class="field-label-row"><label data-cfg-text="specialNeedsLabel">Speciális nevelési igények</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="specialNeeds">?</button></div>
                 <div class="inline-box">
                   <h3 data-cfg-text="specialNeedsHeading">Milyen kiemelt figyelmet igénylő gyerekek vannak jelen?</h3>
                   <div class="check-grid" data-field="special-needs-group" data-cfg-options="specialNeeds">
@@ -365,7 +365,7 @@
               </div>
 
               <div class="field full">
-                <label data-cfg-text="groupNoteLabel">Saját válasz / más szempont</label>
+                <div class="field-label-row"><label data-cfg-text="groupNoteLabel">Saját válasz / más szempont</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="groupNote">?</button></div>
                 <textarea data-field="group-note" placeholder="Pl.: Egy gyermeknek több vizuális jelzésre van szüksége a feladatokhoz." data-cfg-placeholder="groupNotePlaceholder"></textarea>
               </div>
             </div>
@@ -377,23 +377,23 @@
 
             <div class="field-grid">
               <div class="field full">
-                <label for="availableTools" data-cfg-text="availableToolsLabel">Rendelkezésre álló eszközök és saját ötletek</label>
+                <div class="field-label-row"><label for="availableTools" data-cfg-text="availableToolsLabel">Rendelkezésre álló eszközök és saját ötletek</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="availableTools">?</button></div>
                 <small class="field-hint" data-cfg-text="availableToolsHint">Ha ide nem írsz semmit, az AI az óvodákban általánosan megtalálható alapfelszereléseket (papír, olló, ceruza, labda, stb.) fogja alapul venni.</small>
                 <textarea id="availableTools" data-field="available-tools" placeholder="Pl.: színes papír, olló, gyurma, hangszerek (xilofon, dob), nagy labdák, bábok; gyűjtött gesztenye és falevelek a barkácsoláshoz" data-cfg-placeholder="availableToolsPlaceholder"></textarea>
               </div>
 
               <div class="field full">
-                <label data-cfg-text="requiredTextLabel">Van kötelező mese, vers vagy dal?</label>
+                <div class="field-label-row"><label data-cfg-text="requiredTextLabel">Van kötelező mese, vers vagy dal?</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="requiredText">?</button></div>
                 <textarea data-field="required-text" placeholder="Pl.: Mindig legyen benne a „Süni, süni, sünikém” című dal." data-cfg-placeholder="requiredTextPlaceholder"></textarea>
               </div>
 
               <div class="field full">
-                <label data-cfg-text="customRequestLabel">Saját kérés vagy további elképzelés</label>
+                <div class="field-label-row"><label data-cfg-text="customRequestLabel">Saját kérés vagy további elképzelés</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="customRequest">?</button></div>
                 <textarea data-field="custom-request" placeholder="Pl.: Szeretném, ha a tervben több nyelvi játék és rövidebb, fókuszált blokk legyen." data-cfg-placeholder="customRequestPlaceholder"></textarea>
               </div>
 
               <div class="field full">
-                <label id="detailLabel" data-cfg-text="detailLabel">Kidolgozottság</label>
+                <div class="field-label-row"><label id="detailLabel" data-cfg-text="detailLabel">Kidolgozottság</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="detail">?</button></div>
                 <div class="segmented" data-group="detail" role="group" aria-labelledby="detailLabel">
                   <button class="segment" type="button" data-group="detail" data-value="concise">Tömör vázlat</button>
                   <button class="segment active" type="button" data-group="detail" data-value="detailed">Részletesen kidolgozott tervezet</button>
@@ -405,23 +405,26 @@
                 <summary>Speciális beállítások <span class="summary-hint">(tiltólista, előzmény, irodalom a lap alján, IKT eszközök, heti építkezés és pénteki lezárás)</span></summary>
                 <div class="advanced-body">
                   <div class="field">
-                    <label for="blacklist" data-cfg-text="blacklistLabel">Tiltások / Amit NE használjon</label>
+                    <div class="field-label-row"><label for="blacklist" data-cfg-text="blacklistLabel">Tiltások / Amit NE használjon</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="blacklist">?</button></div>
                     <textarea id="blacklist" data-field="blacklist" placeholder="Pl.: Ne legyen gyurma, ne használja a Süss fel napot." data-cfg-placeholder="blacklistPlaceholder"></textarea>
                     <small class="field-hint" data-cfg-text="blacklistHint">Témák, dalok, eszközök vagy szavak, amelyeket az AI szigorúan kerüljön.</small>
                   </div>
 
                   <div class="field">
-                    <label data-cfg-text="elozmenyLabel">A tevékenység előzménye</label>
+                    <div class="field-label-row"><label data-cfg-text="elozmenyLabel">A tevékenység előzménye</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="elozmeny">?</button></div>
                     <textarea data-field="elozmeny" placeholder="Pl.: ébredő természet megfigyelése, előzetes beszélgetés a látható évszaki jelenségekről." data-cfg-placeholder="elozmenyPlaceholder"></textarea>
                   </div>
 
-                  <label class="check-item check-item-strong">
-                    <input type="checkbox" data-field="show-literature" />
-                    Felhasznált irodalom megjelenítése a lap alján <span class="field-hint" id="literatureRequiredHint" hidden>(oktatási tervezetnél kötelező)</span>
-                  </label>
+                  <div class="field-label-row field-label-row-check">
+                    <label class="check-item check-item-strong">
+                      <input type="checkbox" data-field="show-literature" />
+                      Felhasznált irodalom megjelenítése a lap alján <span class="field-hint" id="literatureRequiredHint" hidden>(oktatási tervezetnél kötelező)</span>
+                    </label>
+                    <button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="literature">?</button>
+                  </div>
 
                   <div class="field full u-mt-4">
-                    <label data-cfg-text="iktLabel">IKT / Digitális eszközök beépítése</label>
+                    <div class="field-label-row"><label data-cfg-text="iktLabel">IKT / Digitális eszközök beépítése</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="ikt">?</button></div>
                     <div class="toggle-row">
                       <span id="iktToggleStatusLabel">Nem</span>
                       <label class="switch">
@@ -448,14 +451,14 @@
 
                   <div id="weeklyAdvancedBlock" class="weekly-advanced" hidden>
                     <div class="field">
-                      <label for="weeklyProgressionType" data-cfg-text="weeklyProgressionLabel">Heti építkezés</label>
+                      <div class="field-label-row"><label for="weeklyProgressionType" data-cfg-text="weeklyProgressionLabel">Heti építkezés</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="weeklyProgression">?</button></div>
                       <select id="weeklyProgressionType">
                         <option value="progressive">Szervesen egymásra épülő projekt (Hétfői gyűjtéstől a Pénteki zárásig)</option>
                         <option value="area_focused">Klasszikus területváltó (Minden nap más nevelési terület áll fókuszban)</option>
                       </select>
                     </div>
                     <div class="field">
-                      <label for="fridayClosingType" data-cfg-text="fridayClosingLabel">Pénteki lezárás formája</label>
+                      <div class="field-label-row"><label for="fridayClosingType" data-cfg-text="fridayClosingLabel">Pénteki lezárás formája</label><button type="button" class="field-help-btn" aria-label="Súgó" aria-expanded="false" data-help-key="fridayClosing">?</button></div>
                       <select id="fridayClosingType" data-cfg-options="fridayClosingType">
                         <option value="Kiállítás a csoportszobában" data-option-id="kiallitas">Kiállítás a csoportszobában</option>
                         <option value="Dramatikus közös játék" data-option-id="dramatikus">Dramatikus közös játék</option>
@@ -752,5 +755,6 @@
     <script src="js/tervezo-paywall.js"></script>
     <script src="js/tervezo-history.js"></script>
     <script src="js/tervezo-init.js"></script>
+    <script src="js/field-help.js"></script>
   </body>
 </html>

@@ -1837,6 +1837,8 @@
     byId('themesRefresh').addEventListener('click', () => loadThemes());
     byId('plannerSave').addEventListener('click', savePlanner);
     byId('plannerResetAll').addEventListener('click', resetPlanner);
+    byId('fieldHelpSave').addEventListener('click', saveFieldHelp);
+    byId('fieldHelpResetAll').addEventListener('click', resetAllFieldHelp);
     byId('themesNew').addEventListener('click', () => openThemeDialog(null));
     byId('themesSortUsage').addEventListener('click', () => {
       lists.themes.set('sort', byId('themesSort').value === 'usage' ? '' : 'usage');
@@ -2083,10 +2085,135 @@
     }
   }
 
+  // ---------- Űrlap súgók (?) ----------
+
+  // draft: a szerkesztett szövegek; saved: az utoljára betöltött/mentett állapot; defaults: a gyári szövegek.
+  const fieldHelp = { draft: {}, saved: {}, defaults: {}, maxLength: 600 };
+
+  function fieldHelpDirtyKeys() {
+    return Object.keys(fieldHelp.draft).filter((key) => fieldHelp.draft[key] !== fieldHelp.saved[key]);
+  }
+
+  function fieldHelpMarkDirty() {
+    setText('fieldHelpStatus', fieldHelpDirtyKeys().length ? 'Mentetlen változtatások vannak.' : 'Nincs mentetlen változtatás.');
+  }
+
+  function fieldHelpEditor(field) {
+    const box = el('div', 'field-help-admin-field');
+    const head = el('div', 'field-help-admin-head');
+    const badges = el('span', 'field-help-admin-badges');
+    const changed = el('span', 'planner-badge', 'Módosítva');
+    const hiddenBadge = el('span', 'admin-badge-off', '(?) rejtve');
+    const reset = el('button', 'planner-reset', '↺ Alaphelyzet');
+    reset.type = 'button';
+    reset.title = 'Visszaírja a gyári szöveget (a mentéssel válik érvényessé).';
+    badges.append(changed, hiddenBadge, reset);
+    head.append(el('strong', '', field.label), badges);
+
+    const area = el('textarea');
+    area.id = `fieldHelp-${field.key}`;
+    area.rows = 3;
+    area.maxLength = fieldHelp.maxLength;
+    area.value = fieldHelp.draft[field.key];
+    area.setAttribute('aria-label', `${field.label} – súgószöveg`);
+    area.dataset.helpKey = field.key;
+
+    const meta = el('div', 'field-help-admin-meta');
+    const counter = el('span');
+    meta.append(el('span', '', 'Hagyd üresen, ha el szeretnéd rejteni a (?) ikont ennél a mezőnél.'), counter);
+
+    const refresh = () => {
+      const value = area.value;
+      changed.hidden = value === fieldHelp.defaults[field.key];
+      reset.hidden = changed.hidden;
+      hiddenBadge.hidden = Boolean(value.trim());
+      counter.textContent = `${value.length} / ${fieldHelp.maxLength} karakter`;
+      meta.classList.toggle('is-over', value.length > fieldHelp.maxLength);
+    };
+    area.addEventListener('input', () => { fieldHelp.draft[field.key] = area.value; refresh(); fieldHelpMarkDirty(); });
+    reset.addEventListener('click', () => {
+      area.value = fieldHelp.defaults[field.key];
+      fieldHelp.draft[field.key] = area.value;
+      refresh();
+      fieldHelpMarkDirty();
+    });
+    refresh();
+    box.append(head, area, meta);
+    return box;
+  }
+
+  function renderFieldHelp(data) {
+    fieldHelp.maxLength = data.maxLength || 600;
+    fieldHelp.draft = {};
+    fieldHelp.saved = {};
+    fieldHelp.defaults = {};
+    const root = byId('fieldHelpSections');
+    root.replaceChildren();
+    for (const section of data.sections || []) {
+      const card = el('section', 'field-help-admin-section');
+      card.append(el('h3', '', section.label));
+      for (const field of section.fields) {
+        fieldHelp.draft[field.key] = field.text;
+        fieldHelp.saved[field.key] = field.text;
+        fieldHelp.defaults[field.key] = field.defaultText;
+        card.append(fieldHelpEditor(field));
+      }
+      root.append(card);
+    }
+    fieldHelpMarkDirty();
+  }
+
+  async function loadFieldHelp() {
+    byId('fieldHelpError').hidden = true;
+    try {
+      renderFieldHelp(await api('/api/admin/field-help'));
+    } catch (error) {
+      setText('fieldHelpError', `Az űrlap-súgók nem tölthetők be: ${errorMessage(error)}`);
+      byId('fieldHelpError').hidden = false;
+    }
+  }
+
+  async function saveFieldHelp() {
+    byId('fieldHelpError').hidden = true;
+    const keys = fieldHelpDirtyKeys();
+    if (!keys.length) {
+      showToast('Nincs mentendő változtatás.');
+      return;
+    }
+    // A gyári szöveggel egyező érték visszaállítást jelent (null), így a későbbi gyári frissítések is érvényesülnek.
+    const help = Object.fromEntries(keys.map((key) => [key, fieldHelp.draft[key] === fieldHelp.defaults[key] ? null : fieldHelp.draft[key]]));
+    const button = byId('fieldHelpSave');
+    button.disabled = true;
+    try {
+      renderFieldHelp(await api('/api/admin/field-help', { method: 'PUT', body: { help } }));
+      showToast('Az űrlap-súgók mentve.');
+      setText('fieldHelpStatus', 'Mentve. A tervezőben néhány percen belül megjelenik.');
+      loaded.logs = false;
+    } catch (error) {
+      setText('fieldHelpError', `A mentés nem sikerült: ${errorMessage(error)}`);
+      byId('fieldHelpError').hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function resetAllFieldHelp() {
+    if (!window.confirm('Biztosan visszaállítod az ÖSSZES (?) súgószöveget a gyári szövegre? Az elrejtett ikonok is újra megjelennek.')) return;
+    byId('fieldHelpError').hidden = true;
+    try {
+      renderFieldHelp(await api('/api/admin/field-help', { method: 'PUT', body: { resetAll: true } }));
+      showToast('Minden súgó visszaállítva a gyári szövegre.');
+    } catch (error) {
+      setText('fieldHelpError', `A visszaállítás nem sikerült: ${errorMessage(error)}`);
+      byId('fieldHelpError').hidden = false;
+    }
+  }
+
   // ---------- Lapok ----------
 
   const TAB_LOADERS = {
     planner: [loadPlanner],
+    fieldHelp: [loadFieldHelp],
     overview: [loadStats],
     coupons: [loadCoupons],
     orders: [loadOrders],

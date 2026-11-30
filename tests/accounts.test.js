@@ -699,8 +699,10 @@ test('guest mode in the browser: no login button, no auth header, no account req
   assert.deepEqual(JSON.parse(JSON.stringify(window.authHeaders())), {});
   assert.equal(window.document.getElementById('cloudPlansField').hidden, true);
   await tick();
-  // Egyedül a nyilvános konfiguráció kérése megengedett; fiókkérés nincs.
-  assert.deepEqual(state.fetches.filter((call) => call.path !== '/api/config'), []);
+  // Csak a nyilvános konfiguráció és az űrlap-súgók kérése megengedett (hitelesítés nélkül); fiókkérés nincs.
+  const publicCalls = state.fetches.filter((call) => call.path === '/api/field-help');
+  assert.ok(publicCalls.every((call) => !call.headers.Authorization), 'a súgókérés hitelesítés nélküli');
+  assert.deepEqual(state.fetches.filter((call) => !['/api/config', '/api/field-help'].includes(call.path)), []);
 });
 
 const submitAuthForm = (window) => window.document.getElementById('authForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
