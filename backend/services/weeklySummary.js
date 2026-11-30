@@ -2,7 +2,7 @@
 
 // Standard (óvodai) heti összesítő: 1 hetes, fekvő A4-es mátrix + cél- és feladatrendszer. Ez a „Csak heti összesítő”
 // termék és a „Teljes heti csomag” 1. lépése is; a csomag napi tervei ehhez igazodnak.
-const { generationError, readText, readStringArray } = require('./responseReaders');
+const { generationError, readText, readLiterature, readStringArray } = require('./responseReaders');
 const { weekRangeLabel } = require('./academicPlan');
 const settingsService = require('./settingsService');
 
@@ -100,7 +100,7 @@ function normalizeSummaryBody(parsed, payload, { withDays = false } = {}) {
     teruletek,
     keretrendszer,
     megjegyzes_egyeb_tevekenysegek: megjegyzes,
-    felhasznalt_irodalom: readText(parsed.felhasznalt_irodalom, 'felhasznalt_irodalom', !payload.showLiteratureAtBottom)
+    felhasznalt_irodalom: readLiterature(parsed.felhasznalt_irodalom, 'felhasznalt_irodalom')
   };
 
   if (withDays) {

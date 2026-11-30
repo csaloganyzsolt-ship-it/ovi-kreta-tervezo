@@ -3,7 +3,7 @@
 // Oktatási célú (egyetemi / hospitálási) tervezet: prompt és válaszellenőrzés.
 // Napi terv: Foglalkozási/tevékenységi terv (3 oszlopos kidolgozás). Heti terv: Tematikus terv (7 oszlopos mátrix).
 
-const { generationError, readText, readStringArray, readParagraphs } = require('./responseReaders');
+const { generationError, readText, readLiterature, readStringArray, readParagraphs } = require('./responseReaders');
 const { LITERATURE_PRIORITY_RULE } = require('./literatureRules');
 
 // Az ONAP hat tevékenységi területe; a kulcsok a Gemini-válasz mezői, a feliratok a mátrix fejlécei.
@@ -267,7 +267,7 @@ function normalizeAcademicDaily(parsed, payload) {
   const { table, total } = normalizeAcademicTable(parsed.kidolgozas_tablazat);
   result.kidolgozas_tablazat = table;
   result.ossz_ido_perc = total;
-  result.felhasznalt_irodalom = readText(parsed.felhasznalt_irodalom, 'felhasznalt_irodalom');
+  result.felhasznalt_irodalom = readLiterature(parsed.felhasznalt_irodalom, 'felhasznalt_irodalom', true);
   result.summary = [result.tema, payload.group, payload.duration, payload.dateValue].filter(Boolean).join(' • ');
   result.showLiteratureAtBottom = true;
   return result;
@@ -360,7 +360,7 @@ function normalizeThematic(parsed, payload) {
     summary: [tema, payload.group, 'Tematikus terv', payload.dateValue].filter(Boolean).join(' • '),
     hetek,
     megjegyzes_egyeb_tevekenysegek: normalizeNotes(parsed.megjegyzes_egyeb_tevekenysegek, hetek.length > 1),
-    felhasznalt_irodalom: readText(parsed.felhasznalt_irodalom, 'felhasznalt_irodalom'),
+    felhasznalt_irodalom: readLiterature(parsed.felhasznalt_irodalom, 'felhasznalt_irodalom', true),
     showLiteratureAtBottom: true
   };
 }

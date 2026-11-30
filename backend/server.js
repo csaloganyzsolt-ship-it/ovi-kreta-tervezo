@@ -22,7 +22,8 @@ const invoiceService = require('./services/invoiceService');
 const { SUPPORT_EMAIL, TURNSTILE_SITE_KEY, SUPABASE_PUBLIC_URL, SUPABASE_PUBLISHABLE_KEY, barionPixelId, SITE_ASSETS, SEO_FILES, CONTENT_SECURITY_POLICY, publicCompany, getBillingProfile } = require('./services/siteConstants');
 const { validateGeneratePayload } = require('./services/generateValidation');
 const { WEEKDAYS, selectedDaysOf } = require('./services/weeklyScope');
-const { generationError, readText, readStringArray, clampRows, normalizeTable } = require('./services/responseReaders');
+const { generationError, readText, readLiterature, readStringArray, clampRows, normalizeTable } = require('./services/responseReaders');
+const { generationConditions, errorDetails } = require('./services/errorContext');
 const academicPlan = require('./services/academicPlan');
 const { APA7_RULE } = require('./services/literatureRules');
 const telemetryService = require('./services/telemetryService');
@@ -465,7 +466,9 @@ function normalizeResponse(rawText, payload = {}) {
 
   const result = {};
   for (const field of RESPONSE_TEXT_FIELDS) {
-    result[field] = readText(parsed[field], field, field === 'elozmeny' || field === 'felhasznalt_irodalom');
+    result[field] = field === 'felhasznalt_irodalom'
+      ? readLiterature(parsed[field], field)
+      : readText(parsed[field], field, field === 'elozmeny');
   }
   result.modszerek = readStringArray(parsed.modszerek, 'modszerek');
   result.eszkozok = readStringArray(parsed.eszkozok, 'eszkozok');
@@ -618,9 +621,10 @@ async function runWeeklyPackage({ job, request, settings, model, user, clientIp,
     generationJobs.completeJob(job, output);
   } catch (error) {
     const status = error.status || 500;
-    logger.error('generation_failed', error, { details: { status, clientIp, planMode: 'weekly_package' } });
+    const details = errorDetails(error, request, { model, clientIp, status, userEmail: user?.email, planMode: 'weekly_package' });
+    logger.error('generation_failed', error, { email: user?.email, details });
     mailService.sendAdminErrorAlert({
-      operation: 'Heti csomag generálás (Gemini)', error, details: { model, clientIp, topic: request?.topic, planMode: 'weekly_package' }
+      operation: 'Heti csomag generálás (Gemini)', error, email: user?.email, details
     }).catch((alertErr) => console.warn('Admin error alert failed:', alertErr.message));
     generationJobs.failJob(job, {
       message: [400, 403, 429, 503].includes(status) ? (error.message || 'A generálás sikertelen volt.') : 'A generálás sikertelen volt.',
@@ -726,16 +730,13 @@ app.post('/api/generate', generateLimiter, async (req, res) => {
       });
     } catch (error) {
       releaseDailyGeneration();
-      logger.error('ai_generation', error, { email: req.user?.email, details: { model, topic: request?.topic, planMode: request?.planMode, clientIp, timeout: /timeout|időtúl|abort/i.test(error.message) } });
+      const details = errorDetails(error, request, { model, clientIp, userEmail: req.user?.email, timeout: /timeout|időtúl|abort/i.test(error.message) });
+      logger.error('ai_generation', error, { email: req.user?.email, details });
       mailService.sendAdminErrorAlert({
         operation: 'Tervezet generálás (Gemini)',
         error,
-        details: {
-          model,
-          clientIp,
-          topic: request?.topic,
-          planMode: request?.planMode
-        }
+        email: req.user?.email,
+        details
       }).catch((alertErr) => console.warn('Admin error alert failed:', alertErr.message));
       throw error;
     }
@@ -930,4 +931,4 @@ function start(port = PORT) {
 
 if (require.main === module) start();
 
-module.exports = { generateLimiter, generationJobs, activeGenerationsByIp, getClientIp, buildPreviousPlanContextRule, verifyTurnstileToken, feedbackLimiter, getSelectedDays, WEEKDAYS, start, app, corsOrigin, allowedOrigins, resolveModel, FAST_MODEL, PREMIUM_MODEL, buildPrompt, callGemini, clampRows, normalizeResponse, planStore, shouldLockPlan, validateGeneratePayload, reserveDailyGeneration, releaseDailyGeneration, resetDailyGenerations, dailyGenerationCap, turnstileWarning, DEFAULT_DAILY_GENERATION_CAP, billingStatus };
+module.exports = { runWeeklyPackage, generateLimiter, generationJobs, activeGenerationsByIp, getClientIp, buildPreviousPlanContextRule, verifyTurnstileToken, feedbackLimiter, getSelectedDays, WEEKDAYS, start, app, corsOrigin, allowedOrigins, resolveModel, FAST_MODEL, PREMIUM_MODEL, buildPrompt, callGemini, clampRows, normalizeResponse, planStore, shouldLockPlan, validateGeneratePayload, reserveDailyGeneration, releaseDailyGeneration, resetDailyGenerations, dailyGenerationCap, turnstileWarning, DEFAULT_DAILY_GENERATION_CAP, billingStatus };

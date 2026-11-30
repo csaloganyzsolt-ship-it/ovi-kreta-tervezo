@@ -6,6 +6,7 @@ const { normalizeEmail } = require('./email');
 const LEVELS = ['info', 'warning', 'error'];
 const MAX_MESSAGE = 1000;
 const MAX_DETAIL_VALUE = 500;
+const MAX_DETAIL_OBJECT = 3000;
 const SECRET_KEY_PATTERN = /key|secret|token|password|authorization|iban|card/i;
 
 function clip(value, max) {
@@ -17,7 +18,7 @@ function sanitizeDetails(details) {
   const clean = {};
   for (const [key, value] of Object.entries(details && typeof details === 'object' ? details : {})) {
     if (SECRET_KEY_PATTERN.test(key) || value === undefined) continue;
-    clean[key] = typeof value === 'object' && value !== null ? clip(JSON.stringify(value), MAX_DETAIL_VALUE) : typeof value === 'string' ? clip(value, MAX_DETAIL_VALUE) : value;
+    clean[key] = typeof value === 'object' && value !== null ? clip(JSON.stringify(value), MAX_DETAIL_OBJECT) : typeof value === 'string' ? clip(value, MAX_DETAIL_VALUE) : value;
   }
   return clean;
 }
